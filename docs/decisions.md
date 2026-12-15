@@ -177,3 +177,67 @@ invalidating old results.
    anti-cheat level — all currently undefined by design.
 4. **Roster mechanics** for the remaining eighteen events; each needs its own
    controls and its own calibration run.
+
+---
+
+## 12. Events are descriptors, not pages
+
+**Decision.** Each event is one module exporting metadata plus `create`, `step`,
+`score`, `draw` and `hud`. `js/ui.js` is a single driver: it asks the descriptor
+what input it takes (`press`, `hold` or `steer`), what to draw, and what the HUD
+says. It contains no reference to any particular sport.
+
+**Why.** Five events were built in one night. The alternative — a screen per
+sport — multiplies the surface area for every new event by the number of screens
+(round result, event result, controls, pause), and the fifth event would have
+been four copies of the first. With the descriptor contract the fifth event cost
+one file and one registry line.
+
+**Cost.** The descriptor interface is public and must stay stable; it is asserted
+by a contract test that every playable event must pass. A new event that needs a
+genuinely new input shape (say, dragging) extends the interface for everyone.
+
+---
+
+## 13. Medal bands are per event, and measured
+
+**Decision.** Each descriptor carries its own bands, because each event's scoring
+scale is unrelated: a javelin throw scores in the thousands, a slalom run in the
+low hundreds.
+
+**Why.** One global band would make four events trivially gold and one
+impossible. The harness prints a suggested band per event (`gold` = the good
+player's median, `bronze` = the average player's median) and the bands shipped
+are those numbers, rounded.
+
+**Two bugs it caught.** The dash's first rhythm implementation rewarded tapping
+over timing — mashing scored *higher* than a perfect beat, because every press
+that landed anywhere near a beat counted. And the javelin's power curve
+saturated before full charge, so over-holding cost 55 points out of 4,200 and a
+mashing player still won gold. Both were invisible by eye and obvious in a
+distribution.
+
+---
+
+## 14. Slalom is drawn top-down, not side-on
+
+**Decision.** The piste is drawn as a vertical corridor and the skier moves left
+and right within it, while the camera runs down the hill.
+
+**Why.** A side-on slalom has no readable left and right — steering would have
+had to be faked. Top-down makes "pass the gate on this side" literal, which is
+the whole mechanic, and it reuses the same horizontal canvas as everything else.
+
+---
+
+## 15. Event length is a session, not a snapshot
+
+**Decision.** Each event is 5–8 rounds and every round counts toward the mean.
+Measured wall clock: hurdles ≈ 2 min, slalom ≈ 1 min 45 s, dash ≈ 1 min 25 s,
+javelin ≈ 35 s, ski jump ≈ 30 s.
+
+**Why.** The brief asks for 3–5 minutes per event. Hurdles and slalom land close;
+the throwing and jumping events come in short because a throw is three seconds.
+The fix is more rounds, not longer rounds — an attempt should be short and sharp,
+and a competition should be several of them. This remains an open question for
+the design owner.

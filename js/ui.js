@@ -580,7 +580,7 @@ function resizeCanvas() {
 function buildView(raceState, desc) {
   const w = cssWidth;
   const h = cssHeight;
-  const groundY = h * 0.78;
+  const groundY = h * 0.72;
   const runnerX = w * 0.3;
   const scroll = desc.scroll !== false;
   const ppm = scroll ? w / METRES_VISIBLE : w / 46;

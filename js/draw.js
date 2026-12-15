@@ -16,7 +16,7 @@ export const PALETTE = {
 };
 
 /** Sky, floodlights and the track band. Returns the ground line in px. */
-export function stadium(c, view, { groundRatio = 0.78, surface = 'track' } = {}) {
+export function stadium(c, view, { groundRatio = 0.72, surface = 'track' } = {}) {
   const { w, h } = view;
   const groundY = h * groundRatio;
 
@@ -26,6 +26,31 @@ export function stadium(c, view, { groundRatio = 0.78, surface = 'track' } = {})
   sky.addColorStop(1, PALETTE.sky[2]);
   c.fillStyle = sky;
   c.fillRect(0, 0, w, groundY);
+
+  // Grandstand. A dark band with abstract crowd so the pitch is not empty sky.
+  const standTop = groundY * 0.28;
+  const standH = groundY * 0.34;
+  const stands = c.createLinearGradient(0, standTop, 0, standTop + standH);
+  stands.addColorStop(0, 'rgba(8, 12, 26, 0.0)');
+  stands.addColorStop(0.35, 'rgba(10, 16, 34, 0.85)');
+  stands.addColorStop(1, 'rgba(16, 24, 48, 0.95)');
+  c.fillStyle = stands;
+  c.fillRect(0, standTop, w, standH);
+
+  const rows = 5;
+  const dotR = Math.max(1.4, h * 0.006);
+  for (let r = 0; r < rows; r += 1) {
+    const y = standTop + standH * (0.34 + (r / rows) * 0.62);
+    const step = dotR * 4.2;
+    for (let x = (r % 2) * step * 0.5; x < w; x += step) {
+      // Deterministic speckle: same crowd every frame, no per-frame flicker.
+      const k = (Math.sin(x * 12.9898 + r * 78.233) * 43758.5453) % 1;
+      c.fillStyle = k > 0.72 ? 'rgba(255,183,3,0.30)' : 'rgba(160,180,220,0.16)';
+      c.beginPath();
+      c.arc(x, y + (Math.abs(k) - 0.5) * dotR * 2, dotR, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
 
   for (const fx of [0.16, 0.5, 0.84]) {
     const g = c.createRadialGradient(
