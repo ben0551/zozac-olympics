@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1020" />
+    <meta
+      name="description"
+      content="ZOZAC Olympics — a touch-first browser arcade for Zoe and Zac. Eight races, ten hurdles, one rhythm."
+    />
+    <title>ZOZAC Olympics</title>
+    <link rel="stylesheet" href="css/styles.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1020'/%3E%3Ccircle cx='32' cy='18' r='7' fill='%23ffb703'/%3E%3Crect x='28' y='25' width='8' height='20' rx='4' fill='%23ffb703'/%3E%3Cpath d='M30 44 L22 58 M34 44 L42 58' stroke='%23ffb703' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div class="aurora" aria-hidden="true"></div>
+
+    <main id="app">
+      <!-- 1. Onboarding ------------------------------------------------- -->
+      <section class="screen" data-screen="welcome" aria-labelledby="welcome-title">
+        <div class="welcome-card">
+          <p class="eyebrow">Zoe &amp; Zac present</p>
+          <h1 id="welcome-title" class="wordmark">
+            <span class="wordmark__zozac">ZOZAC</span>
+            <span class="wordmark__olympics">Olympics</span>
+          </h1>
+          <p class="lede">
+            Ten events. Two seasons. A very small amount of dignity.
+            Start with the hurdles.
+          </p>
+
+          <form id="nickname-form" class="nickname-form" novalidate>
+            <label class="field">
+              <span class="field__label">What should we call you?</span>
+              <input
+                id="nickname-input"
+                name="nickname"
+                type="text"
+                inputmode="text"
+                autocomplete="nickname"
+                maxlength="14"
+                placeholder="Your nickname"
+                aria-describedby="nickname-help"
+                required
+              />
+            </label>
+            <p class="field__help" id="nickname-help">
+              Saved on this device only. 14 characters max.
+            </p>
+            <button class="btn btn--primary btn--wide" type="submit" id="nickname-submit">
+              Light the flame
+            </button>
+          </form>
+
+          <p class="fineprint">
+            No account, no network, no personal data. Scores stay on this device until
+            the leaderboard API is switched on.
+          </p>
+        </div>
+      </section>
+
+      <!-- 2. Hub --------------------------------------------------------- -->
+      <section class="screen" data-screen="hub" aria-labelledby="hub-title">
+        <header class="hub-head">
+          <div class="hub-head__id">
+            <p class="eyebrow">Athlete</p>
+            <h2 id="hub-title" class="hub-head__name">Athlete</h2>
+            <p class="hub-head__meta" id="hub-meta">No results yet</p>
+          </div>
+          <div class="medal-tally" id="medal-tally" aria-label="Medal tally"></div>
+        </header>
+
+        <nav class="season-tabs" id="season-tabs" aria-label="Season"></nav>
+
+        <div class="hub-grid">
+          <section class="panel panel--events" aria-labelledby="events-title">
+            <div class="panel__head">
+              <h3 id="events-title" class="panel__title">Events</h3>
+              <p class="panel__hint" id="season-tagline"></p>
+            </div>
+            <ul class="event-list" id="event-list"></ul>
+          </section>
+
+          <aside class="panel panel--board" aria-labelledby="board-title">
+            <div class="panel__head">
+              <h3 id="board-title" class="panel__title">Leaderboard</h3>
+              <p class="panel__hint">Sample field — local only</p>
+            </div>
+            <ol class="board" id="board-list"></ol>
+            <p class="panel__note">
+              These are placeholder rivals shipped with the build. Live standings need the
+              leaderboard API (slice 4), which is not connected yet.
+            </p>
+          </aside>
+        </div>
+
+        <footer class="hub-foot">
+          <div class="totals">
+            <div class="totals__item">
+              <span class="totals__label">Season</span>
+              <span class="totals__value" id="total-season">0</span>
+            </div>
+            <div class="totals__item">
+              <span class="totals__label">Overall</span>
+              <span class="totals__value" id="total-overall">0</span>
+            </div>
+          </div>
+          <div class="hub-foot__actions">
+            <label class="switch">
+              <input type="checkbox" id="reduced-motion" />
+              <span>Reduce motion</span>
+            </label>
+            <button class="btn btn--ghost" type="button" id="change-name">Change name</button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- 3. Event brief -------------------------------------------------- -->
+      <section class="screen" data-screen="brief" aria-labelledby="brief-title">
+        <button class="btn btn--back" type="button" data-back="hub" aria-label="Back to events">
+          ← Events
+        </button>
+        <div class="brief">
+          <p class="eyebrow" id="brief-season">Summer Games</p>
+          <h2 id="brief-title" class="brief__title">110 m Hurdles</h2>
+          <p class="brief__blurb" id="brief-blurb">Eight races, ten hurdles, one rhythm.</p>
+
+          <div class="brief__grid">
+            <div class="brief__card">
+              <h3>How to play</h3>
+              <ol class="steps">
+                <li>You run automatically. You never steer.</li>
+                <li>Jump as a hurdle reaches you — not early, not late.</li>
+                <li>Clean jumps build a combo and add speed. Clip a hurdle and you lose both.</li>
+                <li>Eight races. Every round counts toward your event score.</li>
+              </ol>
+            </div>
+            <div class="brief__card">
+              <h3>Controls</h3>
+              <ul class="controls">
+                <li><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>Enter</kbd> — jump</li>
+                <li><strong>Tap</strong> anywhere on the track — jump</li>
+                <li><strong>Click</strong> the track or the JUMP button — jump</li>
+                <li><kbd>Esc</kbd> — pause</li>
+              </ul>
+              <h3 class="brief__sub">Medals</h3>
+              <ul class="medal-legend">
+                <li><span class="medal medal--gold">Gold</span> 1900+</li>
+                <li><span class="medal medal--silver">Silver</span> 1350+</li>
+                <li><span class="medal medal--bronze">Bronze</span> 780+</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="brief__actions">
+            <button class="btn btn--primary btn--wide" type="button" id="start-event">
+              Start event
+            </button>
+            <p class="brief__meta" id="brief-best"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Race --------------------------------------------------------- -->
+      <section class="screen screen--race" data-screen="race" aria-labelledby="race-round">
+        <header class="race-hud">
+          <div class="race-hud__left">
+            <span class="race-hud__round" id="race-round">Opening heat</span>
+            <span class="race-hud__count" id="race-count">1 / 8</span>
+          </div>
+          <div class="race-hud__mid">
+            <div class="hurdle-track" id="hurdle-track" aria-hidden="true"></div>
+          </div>
+          <div class="race-hud__right">
+            <span class="race-hud__time" id="race-time">0.00</span>
+            <span class="race-hud__combo" id="race-combo">×1</span>
+          </div>
+        </header>
+
+        <div class="stage">
+          <canvas id="track" width="960" height="420" role="img" aria-label="Hurdle track"></canvas>
+          <p class="stage__callout" id="stage-callout" aria-hidden="true"></p>
+          <div class="countdown" id="countdown" hidden aria-hidden="true"></div>
+          <div class="pause-panel" id="pause-panel" hidden>
+            <h3>Paused</h3>
+            <div class="pause-panel__actions">
+              <button class="btn btn--primary" type="button" id="resume">Resume</button>
+              <button class="btn btn--ghost" type="button" id="restart">Restart race</button>
+              <button class="btn btn--ghost" type="button" id="quit">Quit event</button>
+            </div>
+          </div>
+        </div>
+
+        <button class="btn btn--jump" type="button" id="jump" aria-describedby="jump-hint">
+          JUMP
+        </button>
+        <p class="race-hint" id="jump-hint">Tap the track or press space</p>
+      </section>
+
+      <!-- 5. Round result ------------------------------------------------- -->
+      <section class="screen" data-screen="round" aria-labelledby="round-title">
+        <div class="result">
+          <p class="eyebrow" id="round-eyebrow">Race 1 of 8 — Opening heat</p>
+          <h2 id="round-title" class="result__headline">Finished</h2>
+          <p class="result__time" id="round-time">00.00 s</p>
+
+          <dl class="score-breakdown" id="round-breakdown"></dl>
+
+          <p class="result__note" id="round-note"></p>
+
+          <button class="btn btn--primary btn--wide" type="button" id="round-next">
+            Next race
+          </button>
+        </div>
+      </section>
+
+      <!-- 6. Event result -------------------------------------------------- -->
+      <section class="screen" data-screen="event" aria-labelledby="event-title">
+        <div class="result">
+          <p class="eyebrow" id="event-eyebrow">Summer Games — 110 m Hurdles</p>
+          <div class="result__medal" id="event-medal" aria-hidden="true"></div>
+          <h2 id="event-title" class="result__headline">Event complete</h2>
+          <p class="result__score" id="event-score">0</p>
+          <p class="result__note" id="event-note"></p>
+
+          <dl class="score-breakdown" id="event-breakdown"></dl>
+
+          <div class="result__actions">
+            <button class="btn btn--primary btn--wide" type="button" id="event-done">
+              Back to events
+            </button>
+            <button class="btn btn--ghost btn--wide" type="button" id="event-replay">
+              Race again
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <p class="sr-only" id="live" aria-live="polite"></p>
+
+    <noscript>
+      <p style="padding: 2rem; color: #f3f5fb">ZOZAC Olympics needs JavaScript.</p>
+    </noscript>
+
+    <script type="module" src="js/ui.js"></script>
+  </body>
+</html>

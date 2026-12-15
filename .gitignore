@@ -1,0 +1,8 @@
+# Local tooling
+.impeccable/
+.DS_Store
+node_modules/
+
+# Editors
+.vscode/
+.idea/

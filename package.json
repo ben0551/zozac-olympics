@@ -1,0 +1,16 @@
+{
+  "name": "zozac-olympics",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Touch-first browser arcade Olympics for Zoe and Zac",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test tests/",
+    "balance": "node tools/balance.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
