@@ -112,10 +112,13 @@ function score(state) {
 
 function draw(c, state, view) {
   const { w, h } = view;
-  const top = h * 0.18;
-  const bottom = h * 0.88;
+  // Keep the piste roughly as wide as it is deep, so the corridor reads the
+  // same on a portrait phone as on a desktop stage.
+  const corridorH = Math.min(h * 0.86, Math.max(h * 0.45, w * 0.78));
+  const top = (h - corridorH) / 2;
+  const bottom = top + corridorH;
   const mid = (top + bottom) / 2;
-  const half = (bottom - top) / 2;
+  const half = corridorH / 2;
   const runnerX = w * 0.34;
   const ppm = w / 46;
 
@@ -189,7 +192,7 @@ function draw(c, state, view) {
     colour: '#6ec6ff',
   });
 
-  // Ostacle feedback
+  // Obstacle feedback
   if (state.flash > 0 && !view.reduced) {
     c.fillStyle = `rgba(255,107,107,${state.flash * 0.18})`;
     c.fillRect(0, 0, w, h);

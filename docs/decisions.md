@@ -22,9 +22,10 @@ evergreen browsers, so nothing here needs transpiling.
 
 ## 2. The engine is pure and knows nothing about the DOM
 
-**Decision.** `js/engine.js` exports `createRace`, `jump` and `step`. It never
+**Decision.** Physics lives in `js/core.js` and in each event module, behind a
+uniform descriptor (`create` / `step` / `score` / `draw` / `hud`). It never
 touches `document`, never reads a clock and never schedules anything. `js/ui.js`
-owns rendering, input and the animation loop; `js/event.js` owns scoring.
+owns rendering, input and the animation loop; each event owns its own scoring.
 
 **Why.** Determinism is what makes the game testable. The same script replays
 identically in the browser, in `node --test` and in the balance harness, so the

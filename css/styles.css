@@ -834,14 +834,14 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  justify-content: center;
   min-height: calc(100dvh - 36px);
 }
 
-/* On a phone the action button belongs under the thumb, not under the track. */
+/* The action controls sit directly under the play area, in thumb reach. */
 .controls {
   display: grid;
   gap: 10px;
-  margin-top: auto;
 }
 
 .controls[data-input='steer'] {
@@ -957,8 +957,8 @@ kbd {
   flex: 0 1 auto;
   display: grid;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 60vh;
+  aspect-ratio: 4 / 3;
+  max-height: 52vh;
   border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--line);
@@ -1241,9 +1241,10 @@ kbd {
     grid-template-columns: 1fr 1fr;
   }
 
-  /* Desktop has pointer at the ready: keep the button with the track. */
-  .controls {
-    margin-top: 0;
+  /* Wide screens get a cinematic stage instead of a portrait one. */
+  .stage {
+    aspect-ratio: 16 / 9;
+    max-height: 58vh;
   }
 }
 
@@ -1254,8 +1255,9 @@ kbd {
   }
 
   .stage {
+    flex: 0 1 auto;
     aspect-ratio: 21 / 9;
-    max-height: 50vh;
+    max-height: 52vh;
   }
 
   .btn--jump {
