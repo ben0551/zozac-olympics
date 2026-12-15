@@ -447,10 +447,10 @@ function finishRound() {
   session.roundScores.push(score);
 
   const isLast = session.roundIndex >= desc.rounds - 1;
-  $('#round-eyebrow').textContent = `Round ${session.roundIndex + 1} of ${desc.rounds} — ${desc.roundName(
+  // The heading carries the context: no kicker above it.
+  $('#round-title').textContent = `Round ${session.roundIndex + 1} of ${desc.rounds} — ${desc.roundName(
     session.roundIndex,
   )}`;
-  $('#round-title').textContent = isLast ? 'That was the last round' : 'Round complete';
   $('#round-time').textContent = score.headline;
 
   renderBreakdown($('#round-breakdown'), score.rows);
@@ -500,9 +500,8 @@ function showEventResult() {
   medalEl.textContent = medal.id === 'none' ? '—' : medal.label;
   medalEl.setAttribute('aria-label', medal.id === 'none' ? 'No medal' : `${medal.label} medal`);
 
-  $('#event-eyebrow').textContent = `${ev.seasonName} — ${ev.name}`;
-  $('#event-title').textContent =
-    medal.id === 'none' ? 'Event complete — no medal' : `Event complete — ${medal.label}`;
+  $('#event-title').textContent = medal.id === 'none' ? `${ev.name} — no medal` : `${ev.name} — ${medal.label}`;
+  $('#event-season').textContent = ev.seasonName;
   $('#event-score').textContent = fmtScore(summary.score);
 
   const result = {

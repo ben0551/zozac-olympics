@@ -22,7 +22,6 @@
       <!-- 1. Onboarding ------------------------------------------------- -->
       <section class="screen" data-screen="welcome" aria-labelledby="welcome-title">
         <div class="welcome-card">
-          <p class="eyebrow">Zoe &amp; Zac present</p>
           <h1 id="welcome-title" class="wordmark">
             <span class="wordmark__zozac">ZOZAC</span>
             <span class="wordmark__olympics">Olympics</span>
@@ -66,7 +65,6 @@
       <section class="screen" data-screen="hub" aria-labelledby="hub-title">
         <header class="hub-head">
           <div class="hub-head__id">
-            <p class="eyebrow">Athlete</p>
             <h2 id="hub-title" class="hub-head__name">Athlete</h2>
             <p class="hub-head__meta" id="hub-meta">No results yet</p>
           </div>
@@ -124,9 +122,10 @@
           ← Events
         </button>
         <div class="brief">
-          <p class="eyebrow" id="brief-season">Summer Games</p>
           <h2 id="brief-title" class="brief__title">110 m Hurdles</h2>
-          <p class="brief__blurb" id="brief-blurb">Eight races, ten hurdles, one rhythm.</p>
+          <p class="brief__blurb">
+            <span id="brief-season">Summer Games</span> — <span id="brief-blurb">Eight races, ten hurdles, one rhythm.</span>
+          </p>
 
           <div class="brief__grid">
             <div class="brief__card">
@@ -197,8 +196,7 @@
       <!-- 5. Round result ------------------------------------------------- -->
       <section class="screen" data-screen="round" aria-labelledby="round-title">
         <div class="result">
-          <p class="eyebrow" id="round-eyebrow">Race 1 of 8 — Opening heat</p>
-          <h2 id="round-title" class="result__headline">Finished</h2>
+          <h2 id="round-title" class="result__headline">Round 1 of 8</h2>
           <p class="result__time" id="round-time">00.00 s</p>
 
           <dl class="score-breakdown" id="round-breakdown"></dl>
@@ -214,9 +212,9 @@
       <!-- 6. Event result -------------------------------------------------- -->
       <section class="screen" data-screen="event" aria-labelledby="event-title">
         <div class="result">
-          <p class="eyebrow" id="event-eyebrow">Summer Games — 110 m Hurdles</p>
           <div class="result__medal" id="event-medal" aria-hidden="true"></div>
           <h2 id="event-title" class="result__headline">Event complete</h2>
+          <p class="result__meta" id="event-season">Summer Games</p>
           <p class="result__score" id="event-score">0</p>
           <p class="result__note" id="event-note"></p>
 
