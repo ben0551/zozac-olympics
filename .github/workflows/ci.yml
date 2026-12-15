@@ -23,13 +23,13 @@ jobs:
       - name: Smoke check assets and modules
         run: |
           set -euo pipefail
-          for f in index.html css/styles.css js/ui.js js/engine.js js/event.js js/season.js js/storage.js; do
+          for f in index.html css/styles.css js/ui.js js/core.js js/draw.js js/registry.js js/storage.js \
+                   js/events/hurdles.js js/events/dash.js js/events/javelin.js js/events/skijump.js js/events/slalom.js; do
             test -f "$f" || { echo "::error::missing $f"; exit 1; }
           done
           node --input-type=module -e "
-            await import('./js/engine.js');
-            await import('./js/event.js');
-            await import('./js/season.js');
+            await import('./js/core.js');
+            await import('./js/registry.js');
             await import('./js/storage.js');
             console.log('modules import cleanly');
           "
@@ -37,5 +37,5 @@ jobs:
       - name: Unit tests
         run: node --test tests/
 
-      - name: Balance harness runs
+      - name: Balance harness runs for every event
         run: node tools/balance.mjs

@@ -1,115 +1,145 @@
-// tools/balance.mjs — headless calibration harness.
+// tools/balance.mjs — headless calibration for every event.
 //
-// Plays the full eight-round event at four modelled skill levels and prints the
-// score distribution, so the medal bands in js/event.js are set from measured
-// numbers instead of from feel.
+// Machines a player at five skill levels, plays every round of every event, and
+// prints the score distribution the medal bands should be set from.
 //
 //   node tools/balance.mjs
+//   node tools/balance.mjs javelin
 
-import { createRace, step, jump, DISTANCE } from '../js/engine.js';
-import { roundConfig, scoreRace, summariseEvent, ROUND_COUNT, MEDALS } from '../js/event.js';
+import { notePress, noteRelease, mulberry32 } from '../js/core.js';
+import hurdles from '../js/events/hurdles.js';
+import dash from '../js/events/dash.js';
+import javelin from '../js/events/javelin.js';
+import skijump from '../js/events/skijump.js';
+import slalom from '../js/events/slalom.js';
 
+const ALL = [hurdles, dash, javelin, skijump, slalom];
 const DT = 1 / 120;
-const IDEAL_LEAD = 0.23; // seconds before the hurdle crossing to leave the ground
-
-// Deterministic PRNG so a given skill level always produces the same numbers.
-function mulberry32(a) {
-  return function next() {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// A bot that jumps `lead` seconds before each hurdle, with gaussian jitter.
-function runRace(cfg, { jitter, seed }) {
-  const rand = mulberry32(seed);
-  const race = createRace({ hurdles: cfg.hurdles, seed });
-  let next = 0;
-  while (!race.finished && race.t < 60) {
-    const hu = race.hurdles[next];
-    if (hu) {
-      const timeToHurdle = (hu.d - race.x) / Math.max(race.v, 0.001);
-      // Box-Muller for a normal deviate.
-      const u1 = Math.max(rand(), 1e-9);
-      const u2 = rand();
-      const gauss = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-      const lead = IDEAL_LEAD + gauss * jitter;
-      if (!race.airborne && timeToHurdle <= lead && timeToHurdle > 0) jump(race);
-    }
-    step(race, DT);
-    while (next < race.hurdles.length && race.hurdles[next].status !== 'pending') next += 1;
-    if (race.x >= DISTANCE) break;
-  }
-  step(race, DT); // let the finish interpolate
-  return race;
-}
+const SEEDS = 12;
 
 const SKILLS = [
-  { id: 'perfect', label: 'Perfect timing', jitter: 0.0 },
-  { id: 'good', label: 'Good timing', jitter: 0.045 },
-  { id: 'average', label: 'Average timing', jitter: 0.085 },
-  { id: 'poor', label: 'Poor timing', jitter: 0.14 },
-  { id: 'spam', label: 'Random tapping', jitter: 0.35 },
+  { id: 'perfect', label: 'Perfect', jitter: 0.0 },
+  { id: 'good', label: 'Good', jitter: 0.25 },
+  { id: 'average', label: 'Average', jitter: 0.5 },
+  { id: 'poor', label: 'Poor', jitter: 0.85 },
+  { id: 'mash', label: 'Mashing', jitter: 1.6 },
 ];
 
-function percentiles(values) {
-  const s = [...values].sort((a, b) => a - b);
-  const at = (p) => s[Math.min(s.length - 1, Math.max(0, Math.round((p / 100) * (s.length - 1))))];
-  return { min: s[0], p25: at(25), median: at(50), p75: at(75), max: s[s.length - 1] };
+function wobble(rand, jitter) {
+  return (rand() * 2 - 1) * jitter;
 }
 
-const results = [];
-const SEEDS = 40;
-
-for (const skill of SKILLS) {
-  const eventScores = [];
-  const times = [];
-  let cleanTotal = 0;
-  for (let seed = 1; seed <= SEEDS; seed += 1) {
-    const roundScores = [];
-    for (let r = 0; r < ROUND_COUNT; r += 1) {
-      const race = runRace(roundConfig(r), { jitter: skill.jitter, seed: seed * 31 + r });
-      const score = scoreRace(race);
-      roundScores.push(score);
-      times.push(score.time);
-      cleanTotal += score.clean;
-    }
-    const summary = summariseEvent(roundScores);
-    if (summary) eventScores.push(summary.score);
+function policyFor(desc, jitter, rand) {
+  switch (desc.id) {
+    case 'hurdles-110m':
+      return (s) => {
+        if (s.airborne) return;
+        const next = s.hurdles.find((h) => h.status === 'pending');
+        if (!next) return;
+        const tth = (next.d - s.x) / s.v;
+        const lead = 0.23 + wobble(rand, jitter) * 0.12;
+        if (tth > 0 && tth <= lead) notePress(s.actions, s.t);
+      };
+    case 'summer-100m':
+      return (s) => {
+        if (s.phase === 'set') {
+          const gun = s.gunAt + wobble(rand, jitter) * 0.35;
+          if (s.t >= gun) notePress(s.actions, s.t);
+          return;
+        }
+        const toBeat = s.nextBeat - s.t;
+        const aim = wobble(rand, jitter) * 0.2;
+        if (toBeat < 0.02 + aim && toBeat > -0.05) notePress(s.actions, s.t);
+      };
+    case 'summer-javelin':
+      return (s) => {
+        if (s.phase !== 'charge') return;
+        // The optimum is exactly full power; jitter lands either side of it.
+        const target = 1.0 + wobble(rand, jitter) * 0.18;
+        if (s.charge < target && !s.actions.held) notePress(s.actions, s.t);
+        if (s.charge >= target && s.actions.held) noteRelease(s.actions, s.t);
+      };
+    case 'winter-skijump':
+      return (s) => {
+        if (s.phase === 'inrun' && s.quality === 0) {
+          const toLip = (26 - s.x) / 24;
+          if (toLip <= 0.02 + wobble(rand, jitter) * 0.12) notePress(s.actions, s.t);
+        }
+        if (s.phase === 'flight') {
+          const band = 0.05 + jitter * 0.3;
+          if (s.pitch > band && !s.actions.held) notePress(s.actions, s.t);
+          if (s.pitch < -band && s.actions.held) noteRelease(s.actions, s.t);
+        }
+      };
+    case 'winter-slalom':
+      return (s) => {
+        const next = s.gates.find((g) => g.status === 'pending');
+        if (!next) return;
+        // A sloppier player reacts late and can pick the wrong side.
+        s.actions.steer = rand() < jitter * 0.5 ? -next.side : next.side;
+        if (Math.abs(s.lane) > 0.9 && Math.sign(s.lane) === next.side) s.actions.steer = 0;
+      };
+    default:
+      return () => {};
   }
-  results.push({
-    skill: skill.label,
-    eventScore: percentiles(eventScores),
-    raceTime: percentiles(times),
-    cleanPerRace: (cleanTotal / (SEEDS * ROUND_COUNT)).toFixed(2),
-    medal: MEDALS.find((m) => eventScores[0] >= m.min)?.label ?? 'None',
-  });
 }
 
-console.log(`\nHurdles — ${ROUND_COUNT} rounds, ${SEEDS} seeds per skill level\n`);
-console.log(
-  ['Skill', 'Race time s (p25/med/p75)', 'Event score (p25/med/p75)', 'Clean/race', 'Medal(median)']
-    .join(' | '),
-);
-console.log('-'.repeat(96));
-for (const r of results) {
-  const t = r.raceTime;
-  const e = r.eventScore;
-  const medianMedal = (MEDALS.find((m) => e.median >= m.min) ?? MEDALS[MEDALS.length - 1]).label;
+function playRound(desc, round, jitter, seed) {
+  const rand = mulberry32(seed);
+  const s = desc.create({ round, difficulty: 0, seed });
+  if (!s.actions) s.actions = { press: 0, held: false, since: 0, until: null };
+  const policy = policyFor(desc, jitter, rand);
+  let guard = 0;
+  while (!s.done && guard < 200000) {
+    guard += 1;
+    policy(s, DT);
+    desc.step(s, DT);
+  }
+  return desc.score(s);
+}
+
+function percentile(values, p) {
+  const s = [...values].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.max(0, Math.round((p / 100) * (s.length - 1))))];
+}
+
+const only = process.argv[2];
+const events = only ? ALL.filter((d) => d.id.includes(only)) : ALL;
+
+for (const desc of events) {
+  console.log(`\n${desc.name}  (${desc.id}) — ${desc.rounds} rounds, ${SEEDS} seeds\n`);
+  console.log('skill     | event score p25 / med / p75 | min..max  | medal(median)');
+  console.log('-'.repeat(80));
+
+  const rows = [];
+  for (const skill of SKILLS) {
+    const scores = [];
+    for (let seed = 1; seed <= SEEDS; seed += 1) {
+      const rounds = [];
+      for (let r = 0; r < desc.rounds; r += 1) {
+        rounds.push(playRound(desc, r, skill.jitter, seed * 31 + r));
+      }
+      const summary = desc.scoreEvent(rounds);
+      if (summary) scores.push(summary.score);
+    }
+    const med = percentile(scores, 50);
+    rows.push({ skill, med });
+    console.log(
+      `${skill.label.padEnd(9)} | ${String(percentile(scores, 25)).padStart(5)} / ${String(med).padStart(
+        5,
+      )} / ${String(percentile(scores, 75)).padStart(5)}      | ${String(Math.min(...scores)).padStart(
+        4,
+      )}..${String(Math.max(...scores)).padEnd(6)} | ${desc.medalFor(med).label}`,
+    );
+  }
+
+  const good = rows.find((r) => r.skill.id === 'good').med;
+  const average = rows.find((r) => r.skill.id === 'average').med;
+  const suggest = { gold: good, silver: Math.round((good + average) / 2), bronze: average };
+  const current = desc.medals.filter((m) => m.id !== 'none').map((m) => m.min);
   console.log(
-    [
-      r.skill.padEnd(16),
-      `${t.p25.toFixed(2)} / ${t.median.toFixed(2)} / ${t.p75.toFixed(2)}`.padEnd(24),
-      `${e.p25} / ${e.median} / ${e.p75}`.padEnd(24),
-      r.cleanPerRace.padStart(10),
-      medianMedal,
-    ].join(' | '),
+    `\n  bands now: gold ${current[0]} / silver ${current[1]} / bronze ${current[2]}` +
+      `\n  suggested: gold ${suggest.gold} / silver ${suggest.silver} / bronze ${suggest.bronze}`,
   );
 }
-
-console.log('\nEvent score range by skill (min..max):');
-for (const r of results) console.log(`  ${r.skill.padEnd(16)} ${r.eventScore.min} .. ${r.eventScore.max}`);
-console.log('\nCurrent medal bands:', MEDALS.map((m) => `${m.label}>=${m.min}`).join(', '), '\n');
+console.log('');

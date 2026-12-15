@@ -132,26 +132,22 @@
             <div class="brief__card">
               <h3>How to play</h3>
               <ol class="steps">
-                <li>You run automatically. You never steer.</li>
-                <li>Jump as a hurdle reaches you — not early, not late.</li>
-                <li>Clean jumps build a combo and add speed. Clip a hurdle and you lose both.</li>
-                <li>Eight races. Every round counts toward your event score.</li>
+                <li>Every event is timing. Watch the cue, act on it.</li>
+                <li><strong id="brief-controls">Space or tap</strong></li>
+                <li>Every round counts toward the event score — there are <strong id="brief-rounds">8 rounds</strong>.</li>
+                <li>Clipping, missing or mistiming costs points. Clean runs pay.</li>
               </ol>
             </div>
             <div class="brief__card">
               <h3>Controls</h3>
               <ul class="controls">
-                <li><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>Enter</kbd> — jump</li>
-                <li><strong>Tap</strong> anywhere on the track — jump</li>
-                <li><strong>Click</strong> the track or the JUMP button — jump</li>
+                <li><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>Enter</kbd> — the action</li>
+                <li><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> — steer, where the event needs it</li>
+                <li><strong>Tap</strong> or <strong>click</strong> the track — same as space</li>
                 <li><kbd>Esc</kbd> — pause</li>
               </ul>
               <h3 class="brief__sub">Medals</h3>
-              <ul class="medal-legend">
-                <li><span class="medal medal--gold">Gold</span> 1900+</li>
-                <li><span class="medal medal--silver">Silver</span> 1350+</li>
-                <li><span class="medal medal--bronze">Bronze</span> 780+</li>
-              </ul>
+              <p class="medal-legend" id="brief-medals"></p>
             </div>
           </div>
 
@@ -194,9 +190,7 @@
           </div>
         </div>
 
-        <button class="btn btn--jump" type="button" id="jump" aria-describedby="jump-hint">
-          JUMP
-        </button>
+        <div class="controls" id="controls"></div>
         <p class="race-hint" id="jump-hint">Tap the track or press space</p>
       </section>
 

@@ -1,0 +1,218 @@
+// js/events/javelin.js — Javelin.
+//
+// Hold to wind up, release at full power. Hold too long and you over-rotate:
+// the throw loses angle and the spear lands short.
+
+import {
+  advance,
+  holdDuration,
+  clamp,
+  higherBetter,
+  summariseRounds,
+  bands,
+  medalFor,
+  NO_MEDAL,
+} from '../core.js';
+import { stadium, groundLines, metreMarks, figure, shadow, pill, meter, PALETTE } from '../draw.js';
+
+const CHARGE_TIME = 1.05; // seconds of hold to reach full power
+const MAX_DISTANCE = 88;
+const ROUND_NAMES = ['Qualifier A', 'Qualifier B', 'Semi-final', 'Championship', 'The final'];
+
+function create({ round }) {
+  return {
+    kind: 'javelin',
+    actions: { press: 0, held: false, since: 0, until: null },
+    pressSeen: 0,
+    phase: 'charge', // 'charge' | 'fly' | 'landed'
+    t: 0,
+    charge: 0,
+    releaseCharge: null,
+    angle: 0,
+    distance: 0,
+    flyT: 0,
+    charged: false,
+    done: false,
+    round,
+    lastReleaseAt: null,
+  };
+}
+
+function step(state, dt) {
+  if (state.done) return;
+  const held = state.actions.held;
+
+  if (state.phase === 'charge') {
+    if (held) {
+      state.charged = true;
+      advance(state, dt, (s, h) => {
+        s.charge = Math.min(1.35, s.charge + h / CHARGE_TIME);
+      });
+    } else if (state.charged) {
+      // Released: this is the throw.
+      state.releaseCharge = state.charge;
+      state.angle = clamp(45 - Math.abs(1 - state.charge) * 60, 8, 45);
+      const power = clamp(state.charge, 0, 1);
+      const overRotate = Math.max(0, state.charge - 1);
+      // Power counts for less and less as it saturates, and over-rotating costs
+      // about three times what under-charging does.
+      state.distance =
+        Math.max(
+          4,
+          Math.round((16 + MAX_DISTANCE * Math.pow(power, 1.6) - 140 * overRotate) * 10) / 10,
+        ) || 4;
+      state.phase = 'fly';
+      state.flyT = 0;
+    }
+  }
+
+  if (state.phase === 'fly') {
+    state.flyT += dt;
+    state.t += dt;
+    if (state.flyT > 1.35) {
+      state.phase = 'landed';
+      state.done = true;
+    }
+    return;
+  }
+
+  state.t += dt;
+}
+
+function score(state) {
+  const distance = state.distance || 0;
+  const points = higherBetter(distance, 12, 46);
+  const notes = [];
+  if (state.phase !== 'landed') notes.push('No throw recorded.');
+  else if (state.releaseCharge > 1.03) notes.push('Over-rotated — the angle dropped away.');
+  else if (state.releaseCharge < 0.9) notes.push('Let go early — there was more in the arm.');
+  else notes.push('Full power, clean angle. That is a throw.');
+
+  return {
+    done: state.done,
+    total: points,
+    headline: `${distance.toFixed(1)} m`,
+    verdict: notes.join(' '),
+    notes,
+    rows: [
+      ['Distance', `${distance.toFixed(1)} m`],
+      ['Release power', `${Math.round(clamp(state.releaseCharge ?? 0, 0, 1.35) * 100)}%`],
+      ['Angle', `${Math.round(state.angle)}°`],
+      ['Throw points', points, true],
+    ],
+  };
+}
+
+function draw(c, state, view) {
+  const { w, h, groundY } = view;
+  const foulX = w * 0.1;
+  const scale = w / 100; // 0..100 m across the canvas
+
+  groundLines(c, view, groundY, { every: 5, muted: 0.05 });
+  metreMarks(c, view, groundY, { every: 10, total: 100 });
+
+  // Foul line and measuring arc marks
+  c.fillStyle = 'rgba(255,255,255,0.6)';
+  c.fillRect(foulX - 2, groundY - 6, 4, h - groundY + 6);
+
+  if (state.phase === 'landed' || state.phase === 'fly') {
+    const landX = foulX + state.distance * scale;
+    c.strokeStyle = 'rgba(255,183,3,0.5)';
+    c.setLineDash([5, 5]);
+    c.beginPath();
+    c.moveTo(landX, groundY - 12);
+    c.lineTo(landX, groundY + 8);
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  // Athlete on the runway
+  shadow(c, foulX - w * 0.03, groundY, view.visual * 0.85, 0);
+  const windUp = state.phase === 'charge' ? clamp(state.charge, 0, 1) : 1;
+  figure(c, foulX - w * 0.03, groundY, view.visual * 0.85, {
+    lean: 0.25 - windUp * 0.35,
+    legFront: 0.5,
+    legBack: -0.45,
+    armFront: -0.4 - windUp * 0.5,
+    armBack: 0.3 + windUp * 0.6,
+    colour: PALETTE.accent,
+  });
+
+  // The spear
+  if (state.phase === 'charge') {
+    const jx = foulX - w * 0.03 + 0.2 * view.visual;
+    const jy = groundY - 1.85 * view.visual - windUp * 0.15 * view.visual;
+    c.strokeStyle = '#e6ecf8';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(jx - 26, jy + 18);
+    c.lineTo(jx + 10, jy - 12);
+    c.stroke();
+  } else if (state.phase === 'fly') {
+    const p = clamp(state.flyT / 1.35, 0, 1);
+    const x = foulX + state.distance * scale * p;
+    const y = groundY - Math.sin(p * Math.PI) * h * 0.42 - h * 0.15;
+    c.strokeStyle = '#e6ecf8';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(x - 22, y + 16);
+    c.lineTo(x + 12, y - 10);
+    c.stroke();
+  }
+
+  // Power meter
+  const label = state.phase === 'charge' ? 'HOLD' : 'THROWN';
+  meter(c, w * 0.12, h * 0.08, w * 0.76, 14, clamp(state.charge, 0, 1.35) / 1.35, {
+    fill:
+      state.charge > 1.05 ? PALETTE.danger : state.charge > 0.9 ? PALETTE.good : PALETTE.accent,
+  });
+  // Sweet spot marker
+  c.fillStyle = 'rgba(94,224,160,0.9)';
+  c.fillRect(w * 0.12 + (w * 0.76) * (1 / 1.35) - 2, h * 0.08 - 4, 4, 22);
+
+  c.fillStyle = 'rgba(255,255,255,0.6)';
+  c.font = '700 11px ui-sans-serif, system-ui, sans-serif';
+  c.textAlign = 'left';
+  c.textBaseline = 'bottom';
+  c.fillText(label, w * 0.12, h * 0.08 - 8);
+
+  if (state.phase === 'charge' && state.charge > 0.85) {
+    pill(c, 'RELEASE', w / 2, h * 0.28, {
+      fill: state.charge > 1.05 ? PALETTE.danger : PALETTE.good,
+      ink: '#14100a',
+      size: 15,
+    });
+  }
+}
+
+function hud(state) {
+  return {
+    primary: state.phase === 'charge' ? '—' : `${state.distance.toFixed(1)} m`,
+    secondary: `${Math.round(clamp(state.charge, 0, 1) * 100)}%`,
+    hot: state.charge > 0.9 && state.charge <= 1.05,
+    pips: [],
+  };
+}
+
+const medalBands = bands(4100, 3800, 3400);
+
+export default {
+  id: 'summer-javelin',
+  name: 'Javelin',
+  seasonId: 'summer',
+  icon: '↗',
+  blurb: 'Hold to wind up, release at full power.',
+  input: 'hold',
+  controlHint: 'Hold space or the button, release at full power',
+  rounds: ROUND_NAMES.length,
+  roundName: (i) => ROUND_NAMES[i] ?? `Throw ${i + 1}`,
+  medals: medalBands,
+  create,
+  step,
+  score,
+  draw,
+  hud,
+  scoreEvent: summariseRounds,
+  medalFor: (s) => medalFor(s, medalBands) ?? NO_MEDAL,
+  scroll: false,
+};

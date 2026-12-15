@@ -1,19 +1,20 @@
-// js/ui.js — screens, input and rendering.
+// js/ui.js — screens, input and the render loop.
 //
-// The engine (engine.js) owns the physics and event.js owns scoring; this file
-// only turns state into pixels and taps into jumps. No game rule lives here.
+// One driver for every event: the descriptor in js/events/*.js supplies the
+// physics, scoring and props; this file supplies the stadium, the screens and
+// whatever input the event declares.
 
-import { createRace, jump as jumpEngine, step, DISTANCE } from './engine.js';
+import { createActions, notePress, noteRelease, clamp } from './core.js';
 import {
-  roundConfig,
-  scoreRace,
-  summariseEvent,
-  medalFor,
-  ROUND_COUNT,
-  MEDALS,
-} from './event.js';
-import { SEASONS, event as findEvent, EVENT_IDS, PLAYABLE_EVENT_ID } from './season.js';
+  SEASONS,
+  event as findEvent,
+  descriptor as findDescriptor,
+  EVENT_IDS,
+  ROSTER_COUNT,
+  PLAYABLE_COUNT,
+} from './registry.js';
 import * as store from './storage.js';
+import { stadium } from './draw.js';
 
 // ---------------------------------------------------------------------------
 // Boot state
@@ -30,18 +31,12 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 let state = store.load(EVENT_IDS);
 let activeSeasonId = 'summer';
 
-// Race session: advances across the eight rounds of one event.
+/** Active event session: { desc, eventId, roundIndex, roundScores, state }. */
 let session = null;
 
-// Animation loop bookkeeping.
 let rafId = 0;
 let lastFrame = 0;
 let paused = false;
-let pauseReason = null;
-
-// ---------------------------------------------------------------------------
-// Presentation helpers
-// ---------------------------------------------------------------------------
 
 const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -56,17 +51,10 @@ function applyMotionPreference() {
   if (box) box.checked = state.settings.reducedMotion ?? false;
 }
 
-function fmtTime(seconds) {
-  const s = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
-  return `${s.toFixed(2)} s`;
-}
-
-function fmtScore(n) {
-  return Math.round(n).toLocaleString('en-AU');
-}
+const fmtScore = (n) => Math.round(Number.isFinite(n) ? n : 0).toLocaleString('en-AU');
 
 let toastTimer = 0;
-function toast(message, ms = 2200) {
+function toast(message, ms = 2400) {
   const el = $('#toast');
   el.textContent = message;
   el.hidden = false;
@@ -98,7 +86,6 @@ function setScreen(name) {
     el.classList.toggle('is-active', active);
     el.setAttribute('aria-hidden', active ? 'false' : 'true');
   }
-  // Focus the new screen's heading so keyboard and screen-reader users land on it.
   const heading = document.querySelector(`[data-screen="${name}"] h1, [data-screen="${name}"] h2`);
   if (heading) {
     heading.setAttribute('tabindex', '-1');
@@ -108,7 +95,7 @@ function setScreen(name) {
 }
 
 // ---------------------------------------------------------------------------
-// Welcome / nickname
+// Welcome
 // ---------------------------------------------------------------------------
 
 function initWelcome() {
@@ -130,7 +117,7 @@ function initWelcome() {
     store.save(state);
     renderHub();
     setScreen('hub');
-    announce(`Welcome, ${name}. Summer and Winter events are listed.`);
+    announce(`Welcome, ${name}.`);
   });
 
   input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
@@ -145,28 +132,24 @@ function renderHub() {
 
   const played = Object.keys(state.results).length;
   $('#hub-meta').textContent = played
-    ? `${played} of ${EVENT_IDS.size} events played`
-    : 'No results yet';
+    ? `${played} of ${ROSTER_COUNT} events played`
+    : `${PLAYABLE_COUNT} events ready`;
 
-  // Medal tally
   const tally = $('#medal-tally');
   tally.innerHTML = '';
-  for (const medal of MEDALS) {
-    if (medal.id === 'none') continue;
-    const count = store.medalCount(state, medal.id);
+  for (const id of ['gold', 'silver', 'bronze']) {
     const el = document.createElement('div');
-    el.className = `tally tally--${medal.id}`;
+    el.className = `tally tally--${id}`;
     const c = document.createElement('span');
     c.className = 'tally__count';
-    c.textContent = String(count);
+    c.textContent = String(store.medalCount(state, id));
     const l = document.createElement('span');
     l.className = 'tally__label';
-    l.textContent = medal.label;
+    l.textContent = id;
     el.append(c, l);
     tally.append(el);
   }
 
-  // Season tabs
   const tabs = $('#season-tabs');
   tabs.innerHTML = '';
   for (const season of SEASONS) {
@@ -187,8 +170,6 @@ function renderHub() {
   const season = SEASONS.find((s) => s.id === activeSeasonId);
   $('#season-tagline').textContent = season.tagline;
 
-  // Event list — built with DOM nodes, never an innerHTML string, so a nickname
-  // or an imported save can never inject markup.
   const list = $('#event-list');
   list.innerHTML = '';
   for (const ev of season.events) {
@@ -228,7 +209,7 @@ function renderHub() {
       score.textContent = fmtScore(result.score);
       const badge = document.createElement('span');
       badge.className = `medal medal--${result.medal}`;
-      badge.textContent = medalFor(result.score).label;
+      badge.textContent = result.medal === 'none' ? '—' : result.medal;
       right.append(score, badge);
     } else if (!ev.playable) {
       const chip = document.createElement('span');
@@ -238,7 +219,7 @@ function renderHub() {
     } else {
       const chip = document.createElement('span');
       chip.className = 'chip';
-      chip.textContent = 'New';
+      chip.textContent = 'Play';
       right.append(chip);
     }
 
@@ -250,14 +231,10 @@ function renderHub() {
 
   renderBoard(season);
 
-  $('#total-season').textContent = fmtScore(store.seasonTotal(state, activeSeasonId, {
-    event: findEvent,
-  }));
+  $('#total-season').textContent = fmtScore(seasonScore(activeSeasonId));
   $('#total-overall').textContent = fmtScore(store.overallTotal(state));
 }
 
-// Placeholder rivals. Deterministic, clearly labelled as a local sample — the
-// real board needs the API (slice 4).
 const SAMPLE_RIVALS = [
   { name: 'Zoe', score: 2180 },
   { name: 'Zac', score: 1840 },
@@ -267,14 +244,20 @@ const SAMPLE_RIVALS = [
   { name: 'The Dog', score: 610 },
 ];
 
+function seasonScore(seasonId) {
+  let total = 0;
+  for (const id of Object.keys(state.results)) {
+    if (findEvent(id)?.seasonId === seasonId) total += state.results[id].score;
+  }
+  return total;
+}
+
 function renderBoard(season) {
   const list = $('#board-list');
   list.innerHTML = '';
-
   const rows = SAMPLE_RIVALS.map((r) => ({ ...r, you: false }));
-  const mine = scoreForSeason(season.id);
+  const mine = seasonScore(season.id);
   if (mine) rows.push({ name: state.nickname || 'You', score: mine, you: true });
-
   rows.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
 
   for (const row of rows) {
@@ -291,31 +274,31 @@ function renderBoard(season) {
   }
 }
 
-function scoreForSeason(seasonId) {
-  let best = 0;
-  for (const id of Object.keys(state.results)) {
-    if (findEvent(id)?.seasonId !== seasonId) continue;
-    best += state.results[id].score;
-  }
-  return best;
-}
-
 // ---------------------------------------------------------------------------
-// Event brief
+// Brief
 // ---------------------------------------------------------------------------
 
 function openBrief(eventId) {
   const ev = findEvent(eventId);
-  if (!ev) return;
+  if (!ev?.descriptor) return;
+  const d = ev.descriptor;
+
   $('#brief-season').textContent = ev.seasonName;
   $('#brief-title').textContent = ev.name;
   $('#brief-blurb').textContent = ev.blurb;
+  $('#brief-controls').textContent = d.controlHint;
+  $('#brief-rounds').textContent = `${d.rounds} round${d.rounds > 1 ? 's' : ''}`;
+  $('#brief-medals').textContent = d.medals
+    .filter((m) => m.id !== 'none')
+    .map((m) => `${m.label} ${fmtScore(m.min)}+`)
+    .join(' · ');
 
   const best = state.results[eventId];
   $('#brief-best').textContent = best
-    ? `Your best: ${fmtScore(best.score)} points · ${medalFor(best.score).label}`
-    : 'No result yet — eight races, and every round counts.';
+    ? `Your best: ${fmtScore(best.score)} points · ${d.medalFor(best.score).label}`
+    : 'No result yet. Every round counts toward the event score.';
 
+  $('#start-event').dataset.eventId = eventId;
   setScreen('brief');
 }
 
@@ -323,52 +306,76 @@ function openBrief(eventId) {
 // Race session
 // ---------------------------------------------------------------------------
 
-function startEvent() {
-  session = {
-    eventId: PLAYABLE_EVENT_ID,
-    roundIndex: 0,
-    roundScores: [],
-    race: null,
-    finishedRounds: 0,
-    startedAt: Date.now(),
-  };
+function startEvent(eventId) {
+  const desc = findDescriptor(eventId);
+  if (!desc) return;
+  session = { desc, eventId, roundIndex: 0, roundScores: [] };
   startRound(0);
 }
 
 function startRound(roundIndex) {
-  const cfg = roundConfig(roundIndex);
+  const desc = session.desc;
   session.roundIndex = roundIndex;
-  session.race = createRace({ hurdles: cfg.hurdles });
-  session.cfg = cfg;
+  session.state = desc.create({
+    round: roundIndex,
+    difficulty: desc.rounds > 1 ? roundIndex / (desc.rounds - 1) : 0,
+    seed: 1,
+  });
+  if (!session.state.actions) session.state.actions = createActions();
 
-  $('#race-round').textContent = cfg.name;
-  $('#race-count').textContent = `${cfg.round} / ${cfg.total}`;
-  $('#race-time').textContent = '0.00';
-  $('#race-combo').textContent = '×0';
+  $('#race-round').textContent = desc.roundName(roundIndex);
+  $('#race-count').textContent = `${roundIndex + 1} / ${desc.rounds}`;
+  $('#race-time').textContent = '—';
+  $('#race-combo').textContent = '—';
   $('#race-combo').dataset.hot = 'false';
-  buildPips(cfg.hurdles.length);
+  buildPips(desc.hud(session.state).pips ?? []);
+  renderControls(desc);
 
   paused = false;
-  pauseReason = null;
   $('#pause-panel').hidden = true;
-  const stage = $('.stage');
-  stage.style.transform = '';
-
   setScreen('race');
   resizeCanvas();
-  drawFrame(0);
+  drawFrame();
   runCountdown();
 }
 
-function buildPips(count) {
+function buildPips(pips) {
   const track = $('#hurdle-track');
   track.innerHTML = '';
-  for (let i = 0; i < count; i += 1) {
+  for (let i = 0; i < pips.length; i += 1) {
     const pip = document.createElement('span');
     pip.className = 'hurdle-pip';
     pip.dataset.state = 'pending';
     track.append(pip);
   }
+}
+
+function renderControls(desc) {
+  const box = $('#controls');
+  box.innerHTML = '';
+  box.dataset.input = desc.input;
+
+  if (desc.input === 'steer') {
+    for (const dir of [-1, 1]) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn--steer';
+      btn.textContent = dir < 0 ? '◀' : '▶';
+      btn.setAttribute('aria-label', dir < 0 ? 'Steer left' : 'Steer right');
+      bindSteerButton(btn, dir);
+      box.append(btn);
+    }
+  } else {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn--jump';
+    btn.id = 'jump';
+    btn.textContent = desc.input === 'hold' ? 'HOLD' : (desc.buttonLabel ?? 'GO');
+    btn.setAttribute('aria-describedby', 'jump-hint');
+    bindPressButton(btn);
+    box.append(btn);
+  }
+  $('#jump-hint').textContent = desc.controlHint;
 }
 
 let countdownTimer = 0;
@@ -389,11 +396,7 @@ function runCountdown() {
       return;
     }
     el.textContent = steps[i];
-    if (steps[i] === 'GO') {
-      countdownTimer = setTimeout(tick, 350);
-    } else {
-      countdownTimer = setTimeout(tick, 700);
-    }
+    countdownTimer = setTimeout(tick, steps[i] === 'GO' ? 350 : 700);
   };
   countdownTimer = setTimeout(tick, prefersReducedMotion() ? 350 : 700);
 }
@@ -407,108 +410,54 @@ function beginRunning() {
 function loop(now) {
   const dt = Math.min(0.06, Math.max(0, (now - lastFrame) / 1000));
   lastFrame = now;
-
-  if (!session || !session.race) return;
+  if (!session) return;
 
   if (!paused) {
-    step(session.race, dt);
+    session.desc.step(session.state, dt);
     syncHud();
-    if (session.race.finished) {
-      drawFrame(dt);
+    if (session.state.done) {
+      drawFrame();
       finishRound();
       return;
     }
   }
-  drawFrame(dt);
+  drawFrame();
   rafId = requestAnimationFrame(loop);
 }
 
 function syncHud() {
-  const race = session.race;
-  $('#race-time').textContent = race.t.toFixed(2);
-
+  const h = session.desc.hud(session.state);
+  $('#race-time').textContent = h.primary;
   const combo = $('#race-combo');
-  combo.textContent = `×${race.combo}`;
-  combo.dataset.hot = race.combo > 0 ? 'true' : 'false';
+  combo.textContent = h.secondary;
+  combo.dataset.hot = h.hot ? 'true' : 'false';
 
   const pips = $('#hurdle-track').children;
+  const states = h.pips ?? [];
   for (let i = 0; i < pips.length; i += 1) {
-    const status = race.hurdles[i]?.status ?? 'pending';
+    const status = states[i] ?? 'pending';
     if (pips[i].dataset.state !== status) pips[i].dataset.state = status;
   }
 }
 
-let calloutTimer = 0;
-function callout(text, kind) {
-  const el = $('#stage-callout');
-  el.textContent = text;
-  el.style.background =
-    kind === 'stumble' ? 'var(--danger)' : kind === 'scraped' ? 'var(--sun-deep)' : 'var(--good)';
-  el.dataset.show = 'true';
-  clearTimeout(calloutTimer);
-  calloutTimer = setTimeout(() => {
-    el.dataset.show = 'false';
-  }, 550);
-}
-
-function doJump() {
-  if (!session || !session.race || paused || !$('#countdown').hidden) return;
-  const race = session.race;
-  if (race.finished) return;
-
-  const before = race.hurdles.filter((h) => h.status !== 'pending').length;
-  const ok = jumpEngine(race);
-  if (!ok) return;
-
-  // Feedback is driven from the engine's own record of what just happened.
-  const after = race.hurdles.filter((h) => h.status !== 'pending').length;
-  if (after > before) {
-    const hu = race.hurdles[after - 1];
-    if (hu.status === 'clean') callout(`Clean ×${race.combo}`, 'clean');
-    else if (hu.status === 'scraped') callout('Clipped', 'scraped');
-    else callout('Stumble!', 'stumble');
-    shake(hu.status);
-  }
-}
-
-let shakeUntil = 0;
-let shakeMag = 0;
-function shake(kind) {
-  if (prefersReducedMotion()) return;
-  shakeMag = kind === 'stumble' ? 10 : kind === 'scraped' ? 4 : 0;
-  shakeUntil = performance.now() + (kind === 'stumble' ? 260 : 140);
-}
-
 function finishRound() {
   cancelAnimationFrame(rafId);
-  const race = session.race;
-  const score = scoreRace(race);
+  const desc = session.desc;
+  const score = desc.score(session.state);
   session.roundScores.push(score);
-  session.finishedRounds += 1;
 
-  const isLast = session.roundIndex >= ROUND_COUNT - 1;
-  const cfg = session.cfg;
+  const isLast = session.roundIndex >= desc.rounds - 1;
+  $('#round-eyebrow').textContent = `Round ${session.roundIndex + 1} of ${desc.rounds} — ${desc.roundName(
+    session.roundIndex,
+  )}`;
+  $('#round-title').textContent = isLast ? 'That was the last round' : 'Round complete';
+  $('#round-time').textContent = score.headline;
 
-  $('#round-eyebrow').textContent = `Race ${cfg.round} of ${cfg.total} — ${cfg.name}`;
-  $('#round-title').textContent = isLast ? 'That was the last race' : 'Race complete';
-  $('#round-time').textContent = fmtTime(score.time);
+  renderBreakdown($('#round-breakdown'), score.rows);
+  $('#round-note').textContent = score.verdict;
 
-  renderBreakdown($('#round-breakdown'), [
-    ['Race time', fmtTime(score.time)],
-    ['Time points', fmtScore(score.timePoints)],
-    ['Clean hurdles', `${score.clean} × ${80} = ${fmtScore(score.cleanPoints)}`],
-    ['Best combo', `${score.maxCombo} × ${40} = ${fmtScore(score.comboBonus)}`],
-    ['Race total', fmtScore(score.total), true],
-  ]);
-
-  const notes = [];
-  if (score.stumbled) notes.push(`${score.stumbled} stumble${score.stumbled > 1 ? 's' : ''} cost you speed.`);
-  if (score.scraped) notes.push(`${score.scraped} hurdle${score.scraped > 1 ? 's' : ''} clipped.`);
-  if (!score.stumbled && !score.scraped) notes.push('Ten clean hurdles. That is the run.');
-  $('#round-note').textContent = notes.join(' ');
-
-  $('#round-next').textContent = isLast ? 'See your medal' : 'Next race';
-  announce(`Race ${cfg.round} complete in ${fmtTime(score.time)}, ${score.total} points.`);
+  $('#round-next').textContent = isLast ? 'See your medal' : 'Next round';
+  announce(`${score.headline}. ${score.total} points.`);
   setScreen('round');
 }
 
@@ -520,7 +469,7 @@ function renderBreakdown(dl, rows) {
     const dt = document.createElement('dt');
     dt.textContent = label;
     const dd = document.createElement('dd');
-    dd.textContent = value;
+    dd.textContent = typeof value === 'number' ? fmtScore(value) : String(value);
     div.append(dt, dd);
     dl.append(div);
   }
@@ -528,7 +477,7 @@ function renderBreakdown(dl, rows) {
 
 function advanceRound() {
   if (!session) return;
-  if (session.roundIndex >= ROUND_COUNT - 1) {
+  if (session.roundIndex >= session.desc.rounds - 1) {
     showEventResult();
     return;
   }
@@ -536,32 +485,35 @@ function advanceRound() {
 }
 
 function showEventResult() {
-  const summary = summariseEvent(session.roundScores);
+  const desc = session.desc;
+  const summary = desc.scoreEvent(session.roundScores);
   if (!summary) {
     toast('That event did not record a result.');
     setScreen('hub');
     return;
   }
+  const medal = desc.medalFor(summary.score);
+  const ev = findEvent(session.eventId);
 
-  const medal = medalFor(summary.score);
   const medalEl = $('#event-medal');
   medalEl.dataset.medal = medal.id;
   medalEl.textContent = medal.id === 'none' ? '—' : medal.label;
-  medalEl.setAttribute('aria-hidden', 'false');
+  medalEl.setAttribute('aria-label', medal.id === 'none' ? 'No medal' : `${medal.label} medal`);
 
-  $('#event-medal').setAttribute(
-    'aria-label',
-    medal.id === 'none' ? 'No medal' : `${medal.label} medal`,
-  );
-
-  $('#event-eyebrow').textContent = `${findEvent(summary.eventId)?.seasonName ?? 'Summer Games'} — ${
-    findEvent(summary.eventId)?.name ?? summary.eventId
-  }`;
+  $('#event-eyebrow').textContent = `${ev.seasonName} — ${ev.name}`;
   $('#event-title').textContent =
     medal.id === 'none' ? 'Event complete — no medal' : `Event complete — ${medal.label}`;
   $('#event-score').textContent = fmtScore(summary.score);
 
-  const { improved, previous } = store.recordResult(state, summary);
+  const result = {
+    eventId: session.eventId,
+    seasonId: ev.seasonId,
+    score: summary.score,
+    medal: medal.id,
+    rounds: summary.rounds,
+    bestRound: summary.bestRound,
+  };
+  const { improved, previous } = store.recordResult(state, result);
   store.save(state);
 
   $('#event-note').textContent = improved
@@ -571,17 +523,13 @@ function showEventResult() {
     : `Not your best — your ${fmtScore(previous.score)} stands.`;
 
   renderBreakdown($('#event-breakdown'), [
-    ['Rounds completed', `${summary.rounds} of ${ROUND_COUNT}`],
-    ['Average race time', fmtTime(summary.totalTime / summary.rounds)],
-    ['Clean hurdles', String(summary.clean)],
-    ['Stumbles', String(summary.stumbled)],
+    ['Rounds completed', `${summary.rounds} of ${desc.rounds}`],
+    ['Round scores', summary.roundScores.map((s) => fmtScore(s)).join(' · ')],
     ['Best round', fmtScore(summary.bestRound)],
     ['Event score', fmtScore(summary.score), true],
   ]);
 
-  announce(
-    `Event complete. ${medal.label}. ${summary.score} points. ${$('#event-note').textContent}`,
-  );
+  announce(`Event complete. ${medal.label}. ${summary.score} points.`);
   setScreen('event');
 }
 
@@ -596,9 +544,8 @@ function quitEvent() {
 }
 
 function togglePause(force) {
-  if (!session || !session.race || session.race.finished) return;
-  const want = typeof force === 'boolean' ? force : !paused;
-  paused = want;
+  if (!session || !session.state || session.state.done) return;
+  paused = typeof force === 'boolean' ? force : !paused;
   $('#pause-panel').hidden = !paused;
   if (!paused) {
     lastFrame = performance.now();
@@ -608,7 +555,7 @@ function togglePause(force) {
 }
 
 // ---------------------------------------------------------------------------
-// Canvas renderer
+// Canvas
 // ---------------------------------------------------------------------------
 
 const canvas = $('#track');
@@ -616,290 +563,215 @@ const ctx = canvas.getContext('2d');
 let cssWidth = 960;
 let cssHeight = 420;
 
+const METRES_VISIBLE = 26;
+const ATHLETE_HEIGHT_M = 1.78;
+
 function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
   if (!rect.width) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.round(rect.width);
-  const h = Math.round(rect.height);
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  cssWidth = w;
-  cssHeight = h;
+  cssWidth = Math.round(rect.width);
+  cssHeight = Math.round(rect.height);
 }
 
-// Draw in CSS pixels; a fixed metres window keeps the speed readable on any width.
-const METRES_VISIBLE = 26;
-const HURDLE_HEIGHT_M = 0.84;
-const ATHLETE_HEIGHT_M = 1.78;
-
-function drawFrame() {
-  if (!ctx) return;
-  const race = session?.race;
+function buildView(raceState, desc) {
   const w = cssWidth;
   const h = cssHeight;
-  if (!w || !h) return;
-
-  const ppm = w / METRES_VISIBLE;
   const groundY = h * 0.78;
   const runnerX = w * 0.3;
-  const camX = race ? Math.max(0, race.x - runnerX / ppm) : 0;
-  // Characters and hurdles are drawn at a fixed multiple of the world scale —
-  // a real-metre scale would make them invisible at any sane scroll speed — and
-  // capped so the athlete never outgrows the stage on a tall phone canvas.
+  const scroll = desc.scroll !== false;
+  const ppm = scroll ? w / METRES_VISIBLE : w / 46;
+  const camX = scroll ? Math.max(0, (raceState.x ?? 0) - runnerX / ppm) : 0;
   const visual = Math.min(ppm * 2.2, (h * 0.42) / ATHLETE_HEIGHT_M);
-
-  // Sky
-  const sky = ctx.createLinearGradient(0, 0, 0, groundY);
-  sky.addColorStop(0, '#0b1330');
-  sky.addColorStop(0.55, '#122048');
-  sky.addColorStop(1, '#1b2a54');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, groundY);
-
-  // Floodlights
-  for (const fx of [0.16, 0.5, 0.84]) {
-    const g = ctx.createRadialGradient(w * fx, groundY - h * 0.34, 0, w * fx, groundY - h * 0.34, w * 0.22);
-    g.addColorStop(0, 'rgba(255, 226, 160, 0.18)');
-    g.addColorStop(1, 'rgba(255, 226, 160, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, groundY);
-  }
-
-  // Track
-  const track = ctx.createLinearGradient(0, groundY, 0, h);
-  track.addColorStop(0, '#20305c');
-  track.addColorStop(1, '#101a35');
-  ctx.fillStyle = track;
-  ctx.fillRect(0, groundY, w, h - groundY);
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(0, groundY + 0.5);
-  ctx.lineTo(w, groundY + 0.5);
-  ctx.stroke();
-
-  // Lane markings every metre
-  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-  ctx.lineWidth = 1;
-  const firstMark = Math.ceil(camX);
-  for (let m = firstMark; m < camX + METRES_VISIBLE; m += 1) {
-    const x = (m - camX) * ppm;
-    ctx.beginPath();
-    ctx.moveTo(x, groundY);
-    ctx.lineTo(x, h);
-    ctx.stroke();
-  }
-
-  // 10 m markers
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx.font = `600 ${Math.max(9, Math.round(h * 0.035))}px ui-monospace, monospace`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  for (let m = 10; m < DISTANCE + 10; m += 10) {
-    const x = (m - camX) * ppm;
-    if (x < -20 || x > w + 20) continue;
-    ctx.fillText(`${m}`, x, groundY + h * 0.03);
-  }
-
-  // Finish line
-  const finishX = (DISTANCE - camX) * ppm;
-  if (finishX > -20 && finishX < w + 20) {
-    const band = h - groundY;
-    const stripes = 8;
-    for (let i = 0; i < stripes; i += 1) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.9)' : 'rgba(20,25,45,0.9)';
-      ctx.fillRect(finishX - 6, groundY + (band / stripes) * i, 12, band / stripes);
-    }
-  }
-
-  // Hurdles
-  if (race) {
-    for (const hu of race.hurdles) {
-      const x = (hu.d - camX) * ppm;
-      if (x < -60 || x > w + 60) continue;
-      drawHurdle(x, groundY, hu, visual);
-    }
-  }
-
-  // Athlete
-  if (race) {
-    const liftPx = race.height * visual;
-    drawAthlete(runnerX, groundY - liftPx, visual, race, h);
-  }
-
-  // Speed lines
-  if (race && !prefersReducedMotion() && race.v > 8) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.11)';
-    ctx.lineWidth = 1.5;
-    const n = Math.round((race.v - 8) * 4);
-    for (let i = 0; i < n; i += 1) {
-      const y = groundY - h * (0.08 + ((i * 37) % 55) / 100);
-      const len = h * (0.03 + ((i * 53) % 40) / 1000);
-      const x = (w - ((performance.now() * 0.6 + i * 91) % w)) - len;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + len, y);
-      ctx.stroke();
-    }
-  }
+  return { w, h, groundY, runnerX, camX, ppm, visual, reduced: prefersReducedMotion() };
 }
 
-function drawHurdle(x, groundY, hu, visual) {
-  const heightPx = HURDLE_HEIGHT_M * visual;
-  const postW = Math.max(3, heightPx * 0.07);
-  const cleared = hu.status === 'clean';
-  const hit = hu.status === 'stumble';
+function drawFrame() {
+  if (!ctx || !cssWidth) return;
+  const w = cssWidth;
+  const h = cssHeight;
+  ctx.clearRect(0, 0, w, h);
+  if (!session) return;
 
-  ctx.fillStyle = cleared ? 'rgba(94, 224, 160, 0.85)' : hit ? 'rgba(255,107,107,0.9)' : '#ffb703';
-  ctx.fillRect(x - postW / 2, groundY - heightPx, postW, heightPx);
-  ctx.fillRect(x + postW * 3 - postW / 2, groundY - heightPx, postW, heightPx);
-  ctx.fillRect(x - postW / 2, groundY - heightPx, postW * 4, postW * 1.6);
+  const desc = session.desc;
+  const view = buildView(session.state, desc);
 
-  // Feet/base shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.fillRect(x - postW, groundY - 1, postW * 6, 2);
-}
-
-function drawAthlete(x, y, visual, race, h) {
-  const scale = visual;
-  const sway = prefersReducedMotion() ? 0 : Math.sin(performance.now() / 90) * 0.6 * scale;
-
-  // Ground shadow
-  ctx.save();
-  ctx.globalAlpha = Math.max(0.06, 0.34 - (race.height / 1.0) * 0.28);
-  ctx.fillStyle = '#000';
-  ctx.beginPath();
-  ctx.ellipse(x, y + 1.5, 0.34 * scale, 0.06 * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  const hipY = y - 0.92 * scale;
-  const shoulderY = y - 1.42 * scale;
-  const headY = y - 1.64 * scale;
-  const headR = 0.11 * scale;
-
-  // Stride phase advances with distance; airborne legs tuck up.
-  const phase = (race.x * 2.2) % (Math.PI * 2);
-  const stride = race.airborne ? 0.15 : Math.sin(phase);
-  const stride2 = race.airborne ? -0.55 : Math.sin(phase + Math.PI);
-
-  ctx.strokeStyle = '#f4f6fc';
-  ctx.lineWidth = Math.max(2, 0.1 * scale);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  // Torso
-  ctx.beginPath();
-  ctx.moveTo(x, hipY);
-  ctx.lineTo(x + sway * 0.4, shoulderY);
-  ctx.stroke();
-
-  // Legs
-  for (const s of [stride, stride2]) {
-    const kneeX = x + s * 0.3 * scale;
-    const kneeY = hipY + 0.42 * scale;
-    const footX = x + s * 0.55 * scale;
-    const footY = y - Math.abs(s) * 0.12 * scale;
-    ctx.beginPath();
-    ctx.moveTo(x, hipY);
-    ctx.lineTo(kneeX, kneeY);
-    ctx.lineTo(footX, footY);
-    ctx.stroke();
+  if (desc.background !== 'custom') {
+    stadium(ctx, view, { surface: desc.surface ?? 'track' });
   }
 
-  // Arms (opposite phase to legs)
-  ctx.strokeStyle = '#c9d4ee';
-  for (const s of [-stride, -stride2]) {
-    const elbowX = x + s * 0.24 * scale;
-    const elbowY = shoulderY + 0.22 * scale;
-    const handX = x + s * 0.4 * scale;
-    const handY = shoulderY + 0.44 * scale;
-    ctx.beginPath();
-    ctx.moveTo(x + sway * 0.4, shoulderY);
-    ctx.lineTo(elbowX, elbowY);
-    ctx.lineTo(handX, handY);
-    ctx.stroke();
-  }
-
-  // Singlet
-  ctx.fillStyle = '#ffb703';
-  ctx.beginPath();
-  ctx.moveTo(x - 0.13 * scale, shoulderY + 0.02 * scale);
-  ctx.lineTo(x + 0.13 * scale, shoulderY + 0.02 * scale);
-  ctx.lineTo(x + 0.1 * scale, hipY - 0.02 * scale);
-  ctx.lineTo(x - 0.1 * scale, hipY - 0.02 * scale);
-  ctx.closePath();
-  ctx.fill();
-
-  // Head
-  ctx.fillStyle = '#f4f6fc';
-  ctx.beginPath();
-  ctx.arc(x + sway * 0.5, headY, headR, 0, Math.PI * 2);
-  ctx.fill();
+  desc.draw(ctx, session.state, view);
 }
 
 // ---------------------------------------------------------------------------
 // Input
 // ---------------------------------------------------------------------------
 
-function initInput() {
-  const jumpBtn = $('#jump');
-  const press = (e) => {
-    e.preventDefault();
-    doJump();
-  };
-  jumpBtn.addEventListener('pointerdown', press);
-  canvas.addEventListener('pointerdown', press);
-  for (const el of [jumpBtn, canvas]) el.addEventListener('contextmenu', (e) => e.preventDefault());
+function activeState() {
+  return session && !paused && $('#countdown').hidden ? session.state : null;
+}
 
-  // Keyboard parity. Space/↑/Enter jump; Escape pauses.
+function bindPressButton(btn) {
+  const down = (e) => {
+    e.preventDefault();
+    const s = activeState();
+    if (s) notePress(s.actions, s.t);
+  };
+  const up = () => {
+    const s = session?.state;
+    if (s) noteRelease(s.actions, s.t);
+  };
+  btn.addEventListener('pointerdown', down);
+  btn.addEventListener('pointerup', up);
+  btn.addEventListener('pointercancel', up);
+  btn.addEventListener('pointerleave', up);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+function bindSteerButton(btn, dir) {
+  const down = (e) => {
+    e.preventDefault();
+    const s = activeState();
+    if (s) s.actions.steer = dir;
+  };
+  const up = () => {
+    const s = session?.state;
+    if (s && s.actions.steer === dir) s.actions.steer = 0;
+  };
+  btn.addEventListener('pointerdown', down);
+  btn.addEventListener('pointerup', up);
+  btn.addEventListener('pointercancel', up);
+  btn.addEventListener('pointerleave', up);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+function initInput() {
+  const canvasDown = (e) => {
+    e.preventDefault();
+    const s = activeState();
+    if (!s) return;
+    if (session.desc.input === 'steer') {
+      const rect = canvas.getBoundingClientRect();
+      s.actions.steer = (e.clientX - rect.left) / rect.width < 0.5 ? -1 : 1;
+    } else {
+      notePress(s.actions, s.t);
+    }
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* capture is best-effort */
+    }
+  };
+
+  const canvasMove = (e) => {
+    const s = session?.state;
+    if (!s || session.desc.input !== 'steer' || !e.buttons) return;
+    const rect = canvas.getBoundingClientRect();
+    s.actions.steer = (e.clientX - rect.left) / rect.width < 0.5 ? -1 : 1;
+  };
+
+  const canvasUp = (e) => {
+    const s = session?.state;
+    if (!s) return;
+    if (session.desc.input === 'steer') s.actions.steer = 0;
+    else noteRelease(s.actions, s.t);
+  };
+
+  canvas.addEventListener('pointerdown', canvasDown);
+  canvas.addEventListener('pointermove', canvasMove);
+  canvas.addEventListener('pointerup', canvasUp);
+  canvas.addEventListener('pointercancel', canvasUp);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  const keysDown = new Set();
+
   window.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (!$('[data-screen="race"]').classList.contains('is-active')) return;
 
-    const raceVisible = $('[data-screen="race"]').classList.contains('is-active');
-    if (!raceVisible) return;
+    const s = activeState();
+    const steer = session?.desc.input === 'steer';
 
-    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      if (e.repeat) return;
-      doJump();
-    } else if (e.code === 'Escape') {
+    if (e.code === 'Escape') {
       e.preventDefault();
       togglePause();
+      return;
+    }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      if (!steer) return;
+      e.preventDefault();
+      keysDown.add(e.code);
+      if (s) s.actions.steer = -1;
+      return;
+    }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      if (!steer) return;
+      e.preventDefault();
+      keysDown.add(e.code);
+      if (s) s.actions.steer = 1;
+      return;
+    }
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'Enter') {
+      e.preventDefault();
+      if (e.repeat || !s) return;
+      notePress(s.actions, s.t);
     }
   });
 
-  // A backgrounded tab must not silently lose a race.
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'Enter') {
+      const s = session?.state;
+      if (s) noteRelease(s.actions, s.t);
+      return;
+    }
+    if (!['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(e.code)) return;
+    keysDown.delete(e.code);
+    const s = session?.state;
+    if (!s || session.desc.input !== 'steer') return;
+    const left = keysDown.has('ArrowLeft') || keysDown.has('KeyA');
+    const right = keysDown.has('ArrowRight') || keysDown.has('KeyD');
+    s.actions.steer = left === right ? 0 : left ? -1 : 1;
+  });
+
+  // Losing focus mid-hold must not leave the button stuck down.
+  window.addEventListener('blur', () => {
+    const s = session?.state;
+    if (!s) return;
+    noteRelease(s.actions, s.t);
+    if (s.actions.steer !== undefined) s.actions.steer = 0;
+  });
+
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && session && !paused && !session.race?.finished) {
+    if (document.hidden && session && !paused && !session.state?.done) {
       togglePause(true);
-      pauseReason = 'hidden';
+      const s = session.state;
+      noteRelease(s.actions, s.t);
+      if (s.actions.steer !== undefined) s.actions.steer = 0;
     }
   });
 
   $('#resume').addEventListener('click', () => togglePause(false));
-  $('#restart').addEventListener('click', () => {
-    startRound(session.roundIndex);
-  });
+  $('#restart').addEventListener('click', () => startRound(session.roundIndex));
   $('#quit').addEventListener('click', () => {
-    if (window.confirm('Quit this event? Rounds already raced will not be saved.')) quitEvent();
+    if (window.confirm('Quit this event? Rounds already played will not be saved.')) quitEvent();
     else togglePause(false);
   });
 
   $('#round-next').addEventListener('click', advanceRound);
-  $('#start-event').addEventListener('click', startEvent);
+  $('#start-event').addEventListener('click', (e) => startEvent(e.currentTarget.dataset.eventId));
   $('#event-done').addEventListener('click', () => {
     session = null;
     renderHub();
     setScreen('hub');
   });
   $('#event-replay').addEventListener('click', () => {
+    const id = session?.eventId;
     session = null;
-    startEvent();
+    if (id) startEvent(id);
   });
 
   $('#change-name').addEventListener('click', () => {
@@ -922,10 +794,7 @@ function initInput() {
     toast(e.target.checked ? 'Reduced motion on' : 'Reduced motion off');
   });
 
-  const onResize = () => {
-    resizeCanvas();
-    if (session) drawFrame();
-  };
+  const onResize = () => resizeCanvas();
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', onResize);
   if ('ResizeObserver' in window) new ResizeObserver(onResize).observe(canvas.parentElement);
@@ -949,8 +818,6 @@ function boot() {
     $('#nickname-input').focus();
   }
 
-  // Debug handle for the automated browser checks and for anyone poking at the
-  // console. Read-only intent; nothing here is required by the game.
   window.__ZOZAC = {
     errors,
     get state() {
@@ -962,7 +829,7 @@ function boot() {
     screens: SCREENS,
     store,
     startEvent,
-    doJump,
+    clamp,
   };
 }
 

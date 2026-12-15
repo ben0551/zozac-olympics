@@ -837,9 +837,34 @@ kbd {
   min-height: calc(100dvh - 36px);
 }
 
-/* On a phone the jump button belongs under the thumb, not under the track. */
-.btn--jump {
+/* On a phone the action button belongs under the thumb, not under the track. */
+.controls {
+  display: grid;
+  gap: 10px;
   margin-top: auto;
+}
+
+.controls[data-input='steer'] {
+  grid-template-columns: 1fr 1fr;
+}
+
+.btn--steer {
+  min-height: 76px;
+  font-size: 1.5rem;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  border-radius: var(--radius);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.btn--steer:active {
+  transform: scale(0.985);
+  background: rgba(255, 183, 3, 0.28);
 }
 
 .race-hud {
@@ -1217,7 +1242,7 @@ kbd {
   }
 
   /* Desktop has pointer at the ready: keep the button with the track. */
-  .btn--jump {
+  .controls {
     margin-top: 0;
   }
 }
