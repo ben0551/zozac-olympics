@@ -4,8 +4,8 @@
 
 :root {
   --ink: #f4f6fc;
-  --ink-dim: #9aa6c4;
-  --ink-faint: #7d88ab;
+  --ink-dim: #b3bedb;
+  --ink-faint: #8f9bbd;
   --night: #070b16;
   --night-2: #0d1327;
   --surface: rgba(255, 255, 255, 0.055);
@@ -445,7 +445,7 @@ body {
 
 .panel__note {
   margin: 14px 0 0;
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   line-height: 1.5;
   color: var(--ink-faint);
 }
@@ -704,7 +704,7 @@ body {
 
 .brief__card h3 {
   margin: 0 0 10px;
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
