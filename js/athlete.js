@@ -105,10 +105,13 @@ function limb(c, hx, hy, jx, jy, ex, ey, w0, w1, colour, shade) {
   c.arc(jx, jy, w1 * 0.52, 0, Math.PI * 2);
   c.fill();
   // Shaded underside: reads as a cylinder rather than a flat stroke.
-  c.globalAlpha = 0.35;
+  // Save and restore the alpha rather than resetting it, or a translucent
+  // caller (a motion ghost) turns opaque halfway through the draw.
+  c.save();
+  c.globalAlpha *= 0.35;
   segment(c, hx, hy + w0 * 0.26, jx, jy + w1 * 0.26, w0 * 0.34, shade);
   segment(c, jx, jy + w1 * 0.26, ex, ey + w1 * 0.26, w1 * 0.34, shade);
-  c.globalAlpha = 1;
+  c.restore();
 }
 
 /**
@@ -164,7 +167,7 @@ export function athlete(c, x, y, S, pose = {}) {
   // Airborne poses are explicit. Folding the standing pose with a tuck factor
   // tangles the IK, so each jump states where the feet actually are.
   const AIR = {
-    hurdle: { front: { x: 0.34, y: 0.46 }, back: { x: -0.3, y: 0.76 } },
+    hurdle: { front: { x: 0.44, y: 0.6 }, back: { x: -0.34, y: 0.34 }, backKnee: '-x' },
     ski: { front: { x: 0.16, y: 0.36 }, back: { x: -0.04, y: 0.34 } },
     tuck: { front: { x: 0.2, y: 0.52 }, back: { x: 0.02, y: 0.5 } },
     trail: { front: { x: 0.26, y: 0.24 }, back: { x: -0.26, y: 0.2 } },
@@ -174,13 +177,15 @@ export function athlete(c, x, y, S, pose = {}) {
   const back = airPose ? airPose.back : phase === null ? { x: -0.12, y: 0 } : footFor(p2);
   const front = airPose ? airPose.front : phase === null ? { x: 0.11, y: 0 } : footFor(p1);
 
-  const legFor = (f) => {
+  const legFor = (f, prefer = 'x') => {
     const tgtX = m(f.x);
     const tgtY = -m(f.y + (tuck ? tuck * 0.42 : 0));
-    return ik(hipX, hipY, tgtX, tgtY, m(BODY.thigh), m(BODY.shin), 'x');
+    return ik(hipX, hipY, tgtX, tgtY, m(BODY.thigh), m(BODY.shin), prefer);
   };
 
-  const legBack = legFor(back);
+  // A trailing leg breaks its knee the other way: that is the difference
+  // between clearing a hurdle and folding into a knot.
+  const legBack = legFor(back, airPose?.backKnee ?? 'x');
   const legFront = legFor(front);
   const wThigh = Math.max(2.6, m(0.105));
   const wShin = Math.max(2.1, m(0.078));
@@ -223,12 +228,13 @@ export function athlete(c, x, y, S, pose = {}) {
   c.fill();
   // Rim light along the leading edge of the head
   c.strokeStyle = SKIN_LIGHT;
-  c.globalAlpha = 0.55;
+  c.save();
+  c.globalAlpha *= 0.55;
   c.lineWidth = Math.max(1, m(0.016));
   c.beginPath();
   c.arc(headX, headY, m(BODY.headR) * 0.98, -Math.PI * 0.45, Math.PI * 0.28);
   c.stroke();
-  c.globalAlpha = 1;
+  c.restore();
 
   // --- near arm ---------------------------------------------------------
   const armNear = armFor(arms, phase === null ? 0.0 : phase, -1);

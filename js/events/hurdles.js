@@ -332,9 +332,9 @@ function draw(c, state, view) {
 
   // Motion trail: only when actually moving fast.
   if (!reduced && state.v > 8.4 && !state.airborne) {
-    ghost(fx, runnerX - 6, groundY, visual, (cc, gx, gy, s) => {
-      athlete(cc, gx, gy, s, { phase: (phase - 0.04 + 1) % 1, lean: 0.42, colour: '#ffb703' });
-    }, { life: 0.18, alpha: 0.16 });
+    ghost(fx, runnerX - 22, groundY, visual, (cc, gx, gy, s) => {
+      athlete(cc, gx, gy, s, { phase: (phase - 0.08 + 1) % 1, lean: 0.42, colour: '#ffb703' });
+    }, { life: 0.16, alpha: 0.09 });
   }
 
   athlete(c, runnerX, groundY, visual, {
