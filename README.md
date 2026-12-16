@@ -17,6 +17,12 @@ Static client, with a small Python standard-library scoreboard API. Gameplay wor
 
 **Play it:** <https://ben0551.github.io/zozac-olympics/>
 
+The version displayed at the bottom of the page identifies the released HTML.
+For each user-visible release, bump it in `package.json`, the visible label,
+and the CSS and entry-script query strings in `index.html` before publishing.
+A new HTML version alone does not prove the browser has refreshed every cached
+JavaScript module.
+
 ## Run it locally
 
 Any static file server works — the JavaScript is served as ES modules, so

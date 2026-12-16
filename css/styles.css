@@ -79,6 +79,16 @@ body {
   min-height: 100dvh;
 }
 
+/* The release label sits below the app, never over game controls. */
+.build-version {
+  position: relative;
+  z-index: 1;
+  padding: 0 18px max(12px, env(safe-area-inset-bottom));
+  color: #b9c5d9;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
 /* ---------------------------------------------------------------- screens */
 
 .screen {
