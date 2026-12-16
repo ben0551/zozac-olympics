@@ -346,13 +346,16 @@ function startRound(roundIndex) {
 }
 
 function buildPips(pips) {
-  const track = $('#hurdle-track');
-  track.innerHTML = '';
-  for (let i = 0; i < pips.length; i += 1) {
-    const pip = document.createElement('span');
-    pip.className = 'hurdle-pip';
-    pip.dataset.state = 'pending';
-    track.append(pip);
+  for (const sel of ['#hurdle-track', '#hurdle-track-big']) {
+    const track = $(sel);
+    if (!track) continue;
+    track.innerHTML = '';
+    for (let i = 0; i < pips.length; i += 1) {
+      const pip = document.createElement('span');
+      pip.className = 'hurdle-pip';
+      pip.dataset.state = 'pending';
+      track.append(pip);
+    }
   }
 }
 
@@ -439,11 +442,13 @@ function syncHud() {
   combo.textContent = h.secondary;
   combo.dataset.hot = h.hot ? 'true' : 'false';
 
-  const pips = $('#hurdle-track').children;
   const states = h.pips ?? [];
-  for (let i = 0; i < pips.length; i += 1) {
-    const status = states[i] ?? 'pending';
-    if (pips[i].dataset.state !== status) pips[i].dataset.state = status;
+  for (const sel of ['#hurdle-track', '#hurdle-track-big']) {
+    const pips = $(sel)?.children ?? [];
+    for (let i = 0; i < pips.length; i += 1) {
+      const status = states[i] ?? 'pending';
+      if (pips[i].dataset.state !== status) pips[i].dataset.state = status;
+    }
   }
 }
 
@@ -461,7 +466,17 @@ function finishRound() {
   $('#round-time').textContent = score.headline;
 
   renderBreakdown($('#round-breakdown'), score.rows);
-  $('#round-note').textContent = score.verdict;
+  const prior = state?.results?.[session.eventId];
+  const noteBits = [score.verdict];
+  if (prior) {
+    const ahead = score.total >= prior.score;
+    noteBits.push(
+      ahead
+        ? `This round beats your best run (${fmtScore(prior.score)}).`
+        : `Your best run is ${fmtScore(prior.score)} points.`,
+    );
+  }
+  $('#round-note').textContent = noteBits.join(' ');
 
   $('#round-next').textContent = isLast ? 'See your medal' : 'Next round';
   announce(`${score.headline}. ${score.total} points.`);
@@ -586,10 +601,14 @@ function resizeCanvas() {
 function buildView(raceState, desc) {
   const w = cssWidth;
   const h = cssHeight;
-  const groundY = h * 0.72;
-  const runnerX = w * 0.3;
+  const portrait = h > w * 1.15;
+  // A phone held upright has height to spare and no width, so the ground sits
+  // lower and the view is a little tighter; otherwise the sky eats the athlete.
+  const groundY = h * (portrait ? 0.78 : 0.72);
+  const runnerX = w * (portrait ? 0.34 : 0.3);
   const scroll = desc.scroll !== false;
-  const ppm = scroll ? w / METRES_VISIBLE : w / 46;
+  const metres = portrait ? 13 : METRES_VISIBLE;
+  const ppm = scroll ? w / metres : w / 46;
   const camX = scroll ? Math.max(0, (raceState.x ?? 0) - runnerX / ppm) : 0;
   // Big enough to read as a character: roughly a third of the frame height.
   const visual = Math.min(ppm * 2.2, (h * 0.55) / ATHLETE_HEIGHT_M);
@@ -731,6 +750,18 @@ function initInput() {
   window.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    // On a result screen, the same key that jumps also advances: one control,
+    // no reaching for the mouse between rounds.
+    if (e.code === 'Space' || e.code === 'Enter') {
+      const roundScreen = $('[data-screen="round"]');
+      if (roundScreen?.classList.contains('is-active')) {
+        e.preventDefault();
+        if (!e.repeat) advanceRound();
+        return;
+      }
+    }
+
     if (!$('[data-screen="race"]').classList.contains('is-active')) return;
 
     const s = activeState();

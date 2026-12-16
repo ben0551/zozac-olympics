@@ -3,7 +3,7 @@
 // Run automatically, jump the ten hurdles, keep the rhythm. One button.
 
 import { finishLine, shadow, athlete } from '../draw.js';
-import { dust, spark, shards, ring, pop, addShake, flash, ghost, confetti } from '../fx.js';
+import { dust, spark, shards, ring, pop, addShake, flash, confetti } from '../fx.js';
 import {
   advance,
   consumePress,
@@ -226,7 +226,11 @@ function score(state) {
   const notes = [];
   if (state.stumbled) notes.push(`${state.stumbled} stumble${state.stumbled > 1 ? 's' : ''} cost you speed.`);
   if (state.scraped) notes.push(`${state.scraped} hurdle${state.scraped > 1 ? 's' : ''} clipped.`);
-  if (!state.stumbled && !state.scraped) notes.push('Ten clean hurdles. That is the run.');
+  if (!state.stumbled && !state.scraped && state.clean >= HURDLE_COUNT) {
+    notes.push('Ten clean hurdles. That is the run.');
+  } else if (state.clean > 0) {
+    notes.push(`${state.clean} of ${HURDLE_COUNT} clean.`);
+  }
 
   return {
     done: state.done,
@@ -404,13 +408,6 @@ function draw(c, state, view) {
   const phase = (state.x * 0.225) % 1;
 
   shadow(c, runnerX, groundY, visual, lift * 1.6);
-
-  // Motion trail: only when actually moving fast.
-  if (!reduced && state.v > 8.4 && !state.airborne) {
-    ghost(fx, runnerX - 22, groundY, visual, (cc, gx, gy, s) => {
-      athlete(cc, gx, gy, s, { phase: (phase - 0.08 + 1) % 1, lean: 0.42, colour: '#ffb703' });
-    }, { life: 0.16, alpha: 0.09 });
-  }
 
   athlete(c, runnerX, groundY, visual, {
     phase: state.airborne ? null : phase,

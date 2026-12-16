@@ -1290,3 +1290,72 @@ html.reduce-motion *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
 }
+
+/* ---------------------------------------------------------------------------
+   Phone: the play area owns the screen
+   On a tall phone the stage was a 4:3 letterbox floating in the middle of a
+   black page, with the button a scroll away from the action. Here the stage
+   takes whatever height is left after the HUD and the thumb controls.
+--------------------------------------------------------------------------- */
+@media (max-width: 720px) {
+  .screen--race.is-active {
+    justify-content: flex-start;
+    height: calc(100dvh - 24px);
+    min-height: 0;
+    gap: 10px;
+  }
+
+  /* A side-on runner wants a wide frame. Stretching the stage to a phone's full
+     height only buys empty sky, so keep the 4:3 frame and push the controls to
+     the bottom of the screen where the thumb already is. */
+  .screen--race .stage {
+    flex: 0 0 auto;
+    aspect-ratio: 4 / 3;
+    max-height: 58vh;
+  }
+
+  .screen--race .controls {
+    margin-top: auto;
+    flex: 0 0 auto;
+  }
+}
+
+/* A mono font gives the decimal point a full character cell, so "3.73" reads as
+   "3. 73". The headline number wants a proportional face. */
+.result__time {
+  font-family: var(--font);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------------
+   The big progress strip (phone only)
+   Ten 7 px pips in the HUD are unreadable on a phone. In portrait the space
+   under the stage carries a full-size version: one glance tells you how many
+   hurdles are behind you and which ones you hit.
+--------------------------------------------------------------------------- */
+.hurdle-track--big {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .hurdle-track--big {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    align-items: end;
+    gap: 6px;
+    margin-top: 18px;
+    padding: 14px 4px 4px;
+  }
+
+  .hurdle-track--big .hurdle-pip {
+    height: 26px;
+    width: 100%;
+    border-radius: 6px;
+  }
+
+  .race-hud .hurdle-track {
+    display: none;
+  }
+}
