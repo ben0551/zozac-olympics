@@ -14,7 +14,8 @@ import {
   PLAYABLE_COUNT,
 } from './registry.js';
 import * as store from './storage.js';
-import { stadium } from './draw.js';
+import { stadium, finishFrame, speedLines } from './draw.js';
+import { createFx, resetFx, updateFx, drawParticles, drawGhosts, drawFlash, shakeOffset } from './fx.js';
 
 // ---------------------------------------------------------------------------
 // Boot state
@@ -36,6 +37,7 @@ let session = null;
 
 let rafId = 0;
 let lastFrame = 0;
+const fx = createFx();
 let paused = false;
 
 const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -316,11 +318,15 @@ function startEvent(eventId) {
 function startRound(roundIndex) {
   const desc = session.desc;
   session.roundIndex = roundIndex;
+  resetFx(fx);
+  fx.reduced = prefersReducedMotion();
   session.state = desc.create({
     round: roundIndex,
     difficulty: desc.rounds > 1 ? roundIndex / (desc.rounds - 1) : 0,
     seed: 1,
+    fx,
   });
+  if (!session.state.fx) session.state.fx = fx;
   if (!session.state.actions) session.state.actions = createActions();
 
   $('#race-round').textContent = desc.roundName(roundIndex);
@@ -414,6 +420,7 @@ function loop(now) {
 
   if (!paused) {
     session.desc.step(session.state, dt);
+    updateFx(fx, dt);
     syncHud();
     if (session.state.done) {
       drawFrame();
@@ -562,7 +569,7 @@ const ctx = canvas.getContext('2d');
 let cssWidth = 960;
 let cssHeight = 420;
 
-const METRES_VISIBLE = 26;
+const METRES_VISIBLE = 18;
 const ATHLETE_HEIGHT_M = 1.78;
 
 function resizeCanvas() {
@@ -584,8 +591,20 @@ function buildView(raceState, desc) {
   const scroll = desc.scroll !== false;
   const ppm = scroll ? w / METRES_VISIBLE : w / 46;
   const camX = scroll ? Math.max(0, (raceState.x ?? 0) - runnerX / ppm) : 0;
-  const visual = Math.min(ppm * 2.2, (h * 0.42) / ATHLETE_HEIGHT_M);
-  return { w, h, groundY, runnerX, camX, ppm, visual, reduced: prefersReducedMotion() };
+  // Big enough to read as a character: roughly a third of the frame height.
+  const visual = Math.min(ppm * 2.2, (h * 0.5) / ATHLETE_HEIGHT_M);
+  return {
+    w,
+    h,
+    groundY,
+    runnerX,
+    camX,
+    ppm,
+    visual,
+    fx,
+    time: fx.time,
+    reduced: prefersReducedMotion(),
+  };
 }
 
 function drawFrame() {
@@ -598,11 +617,22 @@ function drawFrame() {
   const desc = session.desc;
   const view = buildView(session.state, desc);
 
+  const shake = shakeOffset(fx);
+  ctx.save();
+  ctx.translate(shake.x, shake.y);
+
   if (desc.background !== 'custom') {
     stadium(ctx, view, { surface: desc.surface ?? 'track' });
   }
 
+  speedLines(ctx, view, desc.speedHint ? desc.speedHint(session.state) : 0);
+  drawGhosts(fx, ctx);
   desc.draw(ctx, session.state, view);
+  drawParticles(fx, ctx);
+  ctx.restore();
+
+  finishFrame(ctx, w, h);
+  drawFlash(fx, ctx, w, h);
 }
 
 // ---------------------------------------------------------------------------

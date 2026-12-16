@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Rig lab</title>
+<style>
+  body { margin: 0; background: #0b1226; }
+  canvas { display: block; }
+</style>
+<canvas id="c" width="1400" height="880"></canvas>
+<script type="module">
+  import { athlete } from '../js/athlete.js';
+
+  const c = document.getElementById('c').getContext('2d');
+  const W = 1400;
+  const H = 880;
+
+  function ground(y, top = 0) {
+    const g = c.createLinearGradient(0, top, 0, y);
+    g.addColorStop(0, '#0b1636');
+    g.addColorStop(1, '#1b2a54');
+    c.fillStyle = g;
+    c.fillRect(0, top, W, y - top);
+    c.strokeStyle = 'rgba(255,255,255,0.16)';
+    c.beginPath();
+    c.moveTo(0, y);
+    c.lineTo(W, y);
+    c.stroke();
+  }
+
+  function label(x, y, text) {
+    c.fillStyle = 'rgba(255,255,255,0.45)';
+    c.font = '600 12px ui-monospace, monospace';
+    c.textAlign = 'center';
+    c.fillText(text, x, y);
+  }
+
+  const S = 190;
+  ground(400);
+  for (let i = 0; i < 8; i += 1) {
+    const x = 90 + i * 172;
+    label(x, 440, `run ${(i / 8).toFixed(3)}`);
+    athlete(c, x, 400, S, { phase: i / 8, lean: 0.42, colour: i % 2 ? '#ffb703' : '#6ec6ff' });
+  }
+
+  ground(830, 445);
+  const poses = [
+    ['hurdle', { air: 'hurdle', lean: 0.5 }],
+    ['ski', { air: 'ski', lean: 0.7 }],
+    ['tuck', { air: 'tuck', lean: 0.4 }],
+    ['trail', { air: 'trail', lean: 0.5 }],
+    ['stand', { phase: null, lean: 0.12 }],
+    ['up arms', { air: 'hurdle', arms: 'up', lean: 0.5 }],
+    ['ski prop', { phase: 0.25, prop: 'ski', lean: 0.5, colour: '#6ec6ff' }],
+  ];
+  poses.forEach(([name, pose], i) => {
+    const x = 110 + i * 190;
+    label(x, 870, name);
+    athlete(c, x, 830, S, { ...pose, colour: pose.colour ?? '#ffb703' });
+  });
+</script>

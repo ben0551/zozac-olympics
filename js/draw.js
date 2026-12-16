@@ -1,11 +1,18 @@
-// js/draw.js — shared canvas scenery.
+// js/draw.js — the world.
 //
-// Every event draws the same stadium so they feel like one game. Events add
-// their own props on top.
+// One stadium, drawn in depth: sky, distant skyline, floodlight towers, the far
+// stand with its crowd, the near stand, then the track itself. Layers move at
+// different rates with the camera, which is the whole trick behind depth.
+//
+// Everything static is rendered once into an offscreen canvas and blitted, so a
+// crowd of thousands costs one drawImage per frame instead of thousands of arcs.
+
+import { athlete as drawAthlete } from './athlete.js';
 
 export const PALETTE = {
-  sky: ['#0b1330', '#122048', '#1b2a54'],
-  track: ['#20305c', '#101a35'],
+  sky: ['#050915', '#0b1636', '#183259', '#2a4a7a'],
+  track: ['#2a3f6e', '#141f3c'],
+  infield: ['#1c3a2c', '#122a20'],
   accent: '#ffb703',
   accentDeep: '#fb8500',
   good: '#5ee0a0',
@@ -13,83 +20,318 @@ export const PALETTE = {
   ink: '#f4f6fc',
   limb: '#c9d4ee',
   dim: 'rgba(255,255,255,0.16)',
+  ice: '#6ec6ff',
 };
 
-/** Sky, floodlights and the track band. Returns the ground line in px. */
-export function stadium(c, view, { groundRatio = 0.72, surface = 'track' } = {}) {
-  const { w, h } = view;
-  const groundY = h * groundRatio;
+// ---------------------------------------------------------------------------
+// Cached layers
+// ---------------------------------------------------------------------------
 
+const cache = new Map();
+
+function layer(key, w, h, build) {
+  if (typeof document === 'undefined') return null;
+  const k = `${key}:${w}:${h}`;
+  let cv = cache.get(k);
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w));
+    cv.height = Math.max(1, Math.round(h));
+    build(cv.getContext('2d'), cv.width, cv.height);
+    if (cache.size > 6) cache.delete(cache.keys().next().value);
+    cache.set(k, cv);
+  }
+  return cv;
+}
+
+export function clearLayerCache() {
+  cache.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Sky
+// ---------------------------------------------------------------------------
+
+function drawSky(c, w, h, groundY) {
   const sky = c.createLinearGradient(0, 0, 0, groundY);
   sky.addColorStop(0, PALETTE.sky[0]);
-  sky.addColorStop(0.55, PALETTE.sky[1]);
-  sky.addColorStop(1, PALETTE.sky[2]);
+  sky.addColorStop(0.45, PALETTE.sky[1]);
+  sky.addColorStop(0.78, PALETTE.sky[2]);
+  sky.addColorStop(1, PALETTE.sky[3]);
   c.fillStyle = sky;
   c.fillRect(0, 0, w, groundY);
 
-  // Grandstand. A dark band with abstract crowd so the pitch is not empty sky.
-  const standTop = groundY * 0.28;
-  const standH = groundY * 0.34;
-  const stands = c.createLinearGradient(0, standTop, 0, standTop + standH);
-  stands.addColorStop(0, 'rgba(8, 12, 26, 0.0)');
-  stands.addColorStop(0.35, 'rgba(10, 16, 34, 0.85)');
-  stands.addColorStop(1, 'rgba(16, 24, 48, 0.95)');
-  c.fillStyle = stands;
-  c.fillRect(0, standTop, w, standH);
+  // Low sun behind the far stand: a warm horizon, the thing the eye reads as evening.
+  const sunY = groundY * 0.82;
+  const glow = c.createRadialGradient(w * 0.72, sunY, 0, w * 0.72, sunY, w * 0.5);
+  glow.addColorStop(0, 'rgba(255, 176, 92, 0.34)');
+  glow.addColorStop(0.35, 'rgba(255, 140, 80, 0.13)');
+  glow.addColorStop(1, 'rgba(255, 140, 80, 0)');
+  c.fillStyle = glow;
+  c.fillRect(0, 0, w, groundY);
 
-  const rows = 5;
-  const dotR = Math.max(1.4, h * 0.006);
-  for (let r = 0; r < rows; r += 1) {
-    const y = standTop + standH * (0.34 + (r / rows) * 0.62);
-    const step = dotR * 4.2;
-    for (let x = (r % 2) * step * 0.5; x < w; x += step) {
-      // Deterministic speckle: same crowd every frame, no per-frame flicker.
-      const k = (Math.sin(x * 12.9898 + r * 78.233) * 43758.5453) % 1;
-      c.fillStyle = k > 0.72 ? 'rgba(255,183,3,0.30)' : 'rgba(160,180,220,0.16)';
+  c.fillStyle = 'rgba(255, 208, 140, 0.55)';
+  c.beginPath();
+  c.arc(w * 0.72, sunY, Math.max(10, h * 0.045), 0, Math.PI * 2);
+  c.fill();
+
+  // Stars, fixed seed so they never twinkle-flicker between frames.
+  c.fillStyle = 'rgba(255,255,255,0.5)';
+  for (let i = 0; i < 46; i += 1) {
+    const k = Math.sin(i * 127.1) * 43758.5453;
+    const fx = (k - Math.floor(k)) * w;
+    const k2 = Math.sin(i * 311.7) * 24634.6345;
+    const fy = (k2 - Math.floor(k2)) * groundY * 0.45;
+    const r = 0.6 + ((Math.abs(k2) * 100) % 1) * 0.9;
+    c.globalAlpha = 0.25 + ((Math.abs(k) * 100) % 1) * 0.5;
+    c.beginPath();
+    c.arc(fx, fy, r, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+/** Distant skyline: roofline, towers, floodlights. Cheap enough per frame. */
+function drawSkyline(c, w, h, groundY, camX, ppm) {
+  const shift = -((camX * ppm) % (w * 0.5)) * 0.04;
+  const baseY = groundY * 0.86;
+  c.save();
+  c.translate(shift, 0);
+
+  c.fillStyle = 'rgba(9, 16, 36, 0.85)';
+  c.beginPath();
+  c.moveTo(-w, baseY);
+  for (let i = -2; i < 14; i += 1) {
+    const x = (i / 12) * w;
+    const k = Math.sin(i * 12.9898) * 43758.5453;
+    const t = Math.abs(k - Math.floor(k));
+    const bh = h * (0.05 + t * 0.11);
+    const bw = w * 0.055;
+    c.lineTo(x, baseY - bh);
+    c.lineTo(x + bw, baseY - bh);
+    c.lineTo(x + bw, baseY);
+  }
+  c.lineTo(w * 2, baseY);
+  c.lineTo(w * 2, groundY);
+  c.lineTo(-w, groundY);
+  c.closePath();
+  c.fill();
+
+  // Floodlight towers, with the lamps themselves blown out.
+  const towers = [0.18, 0.52, 0.88];
+  for (const t of towers) {
+    const tx = w * t;
+    const ty = baseY - h * 0.1;
+    c.strokeStyle = 'rgba(90, 120, 170, 0.5)';
+    c.lineWidth = Math.max(1, h * 0.004);
+    c.beginPath();
+    c.moveTo(tx, baseY);
+    c.lineTo(tx, ty);
+    c.stroke();
+    c.fillStyle = 'rgba(120, 150, 200, 0.55)';
+    c.fillRect(tx - w * 0.02, ty - h * 0.012, w * 0.04, h * 0.012);
+    const lg = c.createRadialGradient(tx, ty - h * 0.02, 0, tx, ty - h * 0.02, w * 0.07);
+    lg.addColorStop(0, 'rgba(255, 240, 200, 0.5)');
+    lg.addColorStop(1, 'rgba(255, 240, 200, 0)');
+    c.fillStyle = lg;
+    c.fillRect(tx - w * 0.08, ty - h * 0.09, w * 0.16, h * 0.16);
+  }
+  c.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Crowd
+// ---------------------------------------------------------------------------
+
+/**
+ * The far stand. Rendered once into a cache at 2x width so it can scroll
+ * seamlessly, then blitted with a parallax offset.
+ */
+function crowdLayer(w, h, standTop, standH) {
+  return layer('crowd', w * 2, Math.ceil(standH), (c, cw, ch) => {
+    const g = c.createLinearGradient(0, 0, 0, ch);
+    g.addColorStop(0, 'rgba(10, 16, 34, 0.96)');
+    g.addColorStop(0.55, 'rgba(14, 22, 44, 0.98)');
+    g.addColorStop(1, 'rgba(7, 11, 24, 1)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, cw, ch);
+
+    const rows = 7;
+    const dotR = Math.max(1.5, h * 0.0062);
+    for (let r = 0; r < rows; r += 1) {
+      const y = ch * (0.24 + (r / rows) * 0.72);
+      const step = dotR * 3.6;
+      // Nearer rows are bigger and brighter: depth without a second layer.
+      const depth = 0.55 + (r / rows) * 0.75;
+      for (let x = (r % 2) * step * 0.5; x < cw; x += step) {
+        const k = Math.sin(x * 12.9898 + r * 78.233) * 43758.5453;
+        const t = Math.abs(k - Math.floor(k));
+        const warm = t > 0.82;
+        c.globalAlpha = (warm ? 0.5 : 0.32) * depth;
+        c.fillStyle = warm ? '#ffc861' : '#93a8cc';
+        c.beginPath();
+        c.arc(x, y + (t - 0.5) * dotR * 1.6, dotR * depth * 0.82, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+
+    // Tier rails.
+    c.strokeStyle = 'rgba(140, 170, 220, 0.13)';
+    c.lineWidth = 1;
+    for (let r = 1; r < rows; r += 1) {
+      const y = ch * (0.24 + (r / rows) * 0.72) - dotR * 1.7;
       c.beginPath();
-      c.arc(x, y + (Math.abs(k) - 0.5) * dotR * 2, dotR, 0, Math.PI * 2);
+      c.moveTo(0, y);
+      c.lineTo(cw, y);
+      c.stroke();
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Track
+// ---------------------------------------------------------------------------
+
+function drawTrack(c, w, h, groundY, camX, ppm, surface) {
+  const bandH = h - groundY;
+
+  if (surface === 'snow') {
+    const s = c.createLinearGradient(0, groundY, 0, h);
+    s.addColorStop(0, '#f2f7ff');
+    s.addColorStop(0.4, '#d7e4f5');
+    s.addColorStop(1, '#a8bcd8');
+    c.fillStyle = s;
+    c.fillRect(0, groundY, w, bandH);
+    // Snow grain
+    c.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let i = 0; i < 70; i += 1) {
+      const k = Math.sin(i * 91.7 + 3) * 43758.5453;
+      const x = (k - Math.floor(k)) * w;
+      const k2 = Math.sin(i * 17.3 + 9) * 24634.6345;
+      const y = groundY + (Math.abs(k2 - Math.floor(k2)) * bandH);
+      c.globalAlpha = 0.25 + Math.abs(k2 % 1) * 0.4;
+      c.beginPath();
+      c.arc(x, y, 1 + (Math.abs(k) % 1) * 1.6, 0, Math.PI * 2);
       c.fill();
     }
+    c.globalAlpha = 1;
+    return;
   }
 
-  for (const fx of [0.16, 0.5, 0.84]) {
-    const g = c.createRadialGradient(
-      w * fx,
-      groundY - h * 0.34,
-      0,
-      w * fx,
-      groundY - h * 0.34,
-      w * 0.22,
-    );
-    g.addColorStop(0, 'rgba(255, 226, 160, 0.16)');
-    g.addColorStop(1, 'rgba(255, 226, 160, 0)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, groundY);
+  if (surface === 'ice') {
+    const s = c.createLinearGradient(0, groundY, 0, h);
+    s.addColorStop(0, '#3d6b8f');
+    s.addColorStop(0.5, '#22455f');
+    s.addColorStop(1, '#122c3f');
+    c.fillStyle = s;
+    c.fillRect(0, groundY, w, bandH);
+    c.strokeStyle = 'rgba(255,255,255,0.14)';
+    c.lineWidth = 2;
+    for (let i = 0; i < 5; i += 1) {
+      const y = groundY + bandH * (0.2 + i * 0.2);
+      c.beginPath();
+      c.moveTo(0, y);
+      c.lineTo(w, y);
+      c.stroke();
+    }
+    return;
   }
 
-  const band = c.createLinearGradient(0, groundY, 0, h);
-  if (surface === 'snow') {
-    band.addColorStop(0, '#dfe9f6');
-    band.addColorStop(0.35, '#c3d3e8');
-    band.addColorStop(1, '#9fb2cc');
-  } else if (surface === 'ice') {
-    band.addColorStop(0, '#2a4a63');
-    band.addColorStop(1, '#132a3b');
-  } else {
-    band.addColorStop(0, PALETTE.track[0]);
-    band.addColorStop(1, PALETTE.track[1]);
-  }
-  c.fillStyle = band;
-  c.fillRect(0, groundY, w, h - groundY);
+  // Running track: dark tarmac lane receding to the camera with a bright kerb.
+  const g = c.createLinearGradient(0, groundY, 0, h);
+  g.addColorStop(0, '#31497c');
+  g.addColorStop(0.12, '#263c68');
+  g.addColorStop(1, '#111a33');
+  c.fillStyle = g;
+  c.fillRect(0, groundY, w, bandH);
 
-  if (surface !== 'snow') {
-    c.strokeStyle = PALETTE.dim;
-    c.lineWidth = 1.5;
+  // Grass verge above the track, so the kerb has something to sit against.
+  const vergeH = Math.max(3, bandH * 0.055);
+  const inf = c.createLinearGradient(0, groundY - vergeH, 0, groundY);
+  inf.addColorStop(0, 'rgba(20,42,32,0.9)');
+  inf.addColorStop(1, 'rgba(30,60,44,0.95)');
+  c.fillStyle = inf;
+  c.fillRect(0, groundY - vergeH, w, vergeH);
+
+  // Kerb: the bright line the athlete runs along.
+  c.strokeStyle = 'rgba(226, 238, 255, 0.85)';
+  c.lineWidth = Math.max(1.5, h * 0.005);
+  c.beginPath();
+  c.moveTo(0, groundY + 0.5);
+  c.lineTo(w, groundY + 0.5);
+  c.stroke();
+
+  // Perspective lane lines: evenly spaced in world metres, compressed by depth.
+  const lanes = 3;
+  for (let i = 1; i <= lanes; i += 1) {
+    const y = groundY + bandH * (i / (lanes + 1)) ** 1.5;
+    c.strokeStyle = `rgba(255,255,255,${0.16 - i * 0.035})`;
+    c.lineWidth = Math.max(1, bandH * 0.012 * (1 + i * 0.35));
     c.beginPath();
-    c.moveTo(0, groundY + 0.5);
-    c.lineTo(w, groundY + 0.5);
+    c.moveTo(0, y);
+    c.lineTo(w, y);
     c.stroke();
   }
+
+  // Dashes every 8 m, so speed reads against the ground.
+  c.strokeStyle = 'rgba(255,255,255,0.13)';
+  c.lineWidth = Math.max(1, bandH * 0.02);
+  const every = 8;
+  const first = Math.ceil(camX / every) * every;
+  for (let mtr = first; mtr < camX + w / ppm + every; mtr += every) {
+    const x = (mtr - camX) * ppm;
+    c.beginPath();
+    c.moveTo(x, groundY + bandH * 0.18);
+    c.lineTo(x, h);
+    c.stroke();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Public: the stadium
+// ---------------------------------------------------------------------------
+
+/** Sky, stands, crowd, track. Returns the ground line in px. */
+export function stadium(c, view, { groundRatio = 0.72, surface = 'track' } = {}) {
+  const { w, h, camX = 0, ppm = 40 } = view;
+  const groundY = view.groundY ?? h * groundRatio;
+
+  drawSky(c, w, h, groundY);
+  drawSkyline(c, w, h, groundY, camX, ppm);
+
+  const standTop = groundY * 0.3;
+  const standH = groundY * 0.5;
+  const crowd = crowdLayer(w, h, standTop, standH);
+  if (crowd) {
+    const scroll = -(((camX * ppm) % (w * 2)) * 0.16);
+    c.save();
+    c.globalAlpha = 0.95;
+    c.drawImage(crowd, scroll, standTop, w * 2, standH);
+    c.restore();
+    // Fade the top of the stand into the sky rather than cutting it off.
+    const fade = c.createLinearGradient(0, standTop, 0, standTop + standH * 0.4);
+    fade.addColorStop(0, 'rgba(6, 11, 26, 0.95)');
+    fade.addColorStop(1, 'rgba(6, 11, 26, 0)');
+    c.fillStyle = fade;
+    c.fillRect(0, standTop, w, standH * 0.4);
+  } else {
+    c.fillStyle = '#0b1226';
+    c.fillRect(0, standTop, w, standH);
+  }
+
+  // Near stand wall: a solid dark band with a sponsor rail.
+  const wallH = Math.max(6, groundY * 0.07);
+  const wallY = groundY - wallH;
+  const wall = c.createLinearGradient(0, wallY, 0, groundY);
+  wall.addColorStop(0, '#131c36');
+  wall.addColorStop(1, '#0a1125');
+  c.fillStyle = wall;
+  c.fillRect(0, wallY, w, wallH);
+  c.fillStyle = 'rgba(255,183,3,0.5)';
+  c.fillRect(0, wallY + wallH * 0.45, w, Math.max(1, wallH * 0.1));
+
+  drawTrack(c, w, h, groundY, camX, ppm, surface);
 
   return groundY;
 }
@@ -99,7 +341,7 @@ export function groundLines(c, view, groundY, { every = 1, from = 0, muted = 0.0
   const { w, h, camX, ppm } = view;
   c.strokeStyle = `rgba(255,255,255,${muted})`;
   c.lineWidth = 1;
-  const first = Math.ceil(camX / every);
+  const first = Math.ceil(camX / every) * every;
   for (let m = first * every; m < camX + w / ppm; m += every) {
     const x = m * ppm - camX * ppm;
     c.beginPath();
@@ -112,18 +354,18 @@ export function groundLines(c, view, groundY, { every = 1, from = 0, muted = 0.0
 /** Metre markers along the ground. */
 export function metreMarks(c, view, groundY, { every = 10, total = 110 } = {}) {
   const { w, h, camX, ppm } = view;
-  c.fillStyle = 'rgba(255,255,255,0.24)';
-  c.font = `600 ${Math.max(9, Math.round(h * 0.035))}px ui-monospace, monospace`;
+  c.fillStyle = 'rgba(255,255,255,0.28)';
+  c.font = `700 ${Math.max(9, Math.round(h * 0.033))}px ui-monospace, monospace`;
   c.textAlign = 'center';
   c.textBaseline = 'top';
   for (let m = every; m < total + every; m += every) {
     const x = (m - camX) * ppm;
     if (x < -20 || x > w + 20) continue;
-    c.fillText(String(m), x, groundY + h * 0.03);
+    c.fillText(String(m), x, groundY + h * 0.028);
   }
 }
 
-/** Checked finish strip. */
+/** Checked finish strip, drawn in perspective. */
 export function finishLine(c, view, groundY, worldMetres) {
   const { w, h, camX, ppm } = view;
   const x = (worldMetres - camX) * ppm;
@@ -131,93 +373,86 @@ export function finishLine(c, view, groundY, worldMetres) {
   const band = h - groundY;
   const stripes = 8;
   for (let i = 0; i < stripes; i += 1) {
-    c.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.9)' : 'rgba(20,25,45,0.9)';
-    c.fillRect(x - 6, groundY + (band / stripes) * i, 12, band / stripes);
+    const top = groundY + (band / stripes) * i;
+    const wid = 6 + i * 1.6;
+    c.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.92)' : 'rgba(16,22,42,0.92)';
+    c.fillRect(x - wid / 2, top, wid, band / stripes);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Character (re-exported so events import one place)
+// ---------------------------------------------------------------------------
 
 /**
- * A stick athlete.
- * pose: { lean, legFront, legBack, armFront, armBack, tuck, colour }
- * Angles are -1..1 radians-ish multipliers, so a walk cycle is sin().
+ * Legacy pose adapter. New code should call `athlete()` directly with a phase.
+ * pose: { lean, legFront, legBack, armFront, armBack, tuck, colour, angle }
  */
-export function figure(c, x, y, scale, pose = {}) {
-  const {
-    lean = 0,
-    legFront = 0,
-    legBack = 0,
-    armFront = 0,
-    armBack = 0,
-    tuck = 0,
-    colour = PALETTE.accent,
-    angle = 0,
-  } = pose;
-
-  c.save();
-  c.translate(x, y);
-  if (angle) c.rotate(angle);
-
-  const hipY = -0.9 * scale;
-  const shoulderY = -1.4 * scale;
-  const headY = -1.62 * scale;
-
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-
-  // Shadow stays on the ground line, so draw it before rotating.
-  c.strokeStyle = PALETTE.ink;
-  c.lineWidth = Math.max(2, 0.1 * scale);
-
-  const sx = lean * 0.25 * scale;
-
-  c.beginPath();
-  c.moveTo(0, hipY);
-  c.lineTo(sx, shoulderY);
-  c.stroke();
-
-  for (const s of [legFront, legBack]) {
-    c.beginPath();
-    c.moveTo(0, hipY);
-    c.lineTo(s * 0.3 * scale, hipY + (0.42 - tuck * 0.25) * scale);
-    c.lineTo(s * 0.58 * scale, (tuck > 0.5 ? hipY + 0.1 * scale : -Math.abs(s) * 0.14 * scale));
-    c.stroke();
-  }
-
-  c.strokeStyle = PALETTE.limb;
-  for (const s of [armFront, armBack]) {
-    c.beginPath();
-    c.moveTo(sx, shoulderY);
-    c.lineTo(sx + s * 0.26 * scale, shoulderY + 0.22 * scale);
-    c.lineTo(sx + s * 0.44 * scale, shoulderY + 0.42 * scale);
-    c.stroke();
-  }
-
-  c.fillStyle = colour;
-  c.beginPath();
-  c.moveTo(sx - 0.14 * scale, shoulderY + 0.02 * scale);
-  c.lineTo(sx + 0.14 * scale, shoulderY + 0.02 * scale);
-  c.lineTo(0.11 * scale, hipY - 0.02 * scale);
-  c.lineTo(-0.11 * scale, hipY - 0.02 * scale);
-  c.closePath();
-  c.fill();
-
-  c.fillStyle = PALETTE.ink;
-  c.beginPath();
-  c.arc(sx, headY, 0.11 * scale, 0, Math.PI * 2);
-  c.fill();
-
-  c.restore();
+export function figure(c, x, y, S, pose = {}) {
+  const { legFront = 0, tuck = 0, colour = PALETTE.accent, angle = 0, lean = 0.3, phase } = pose;
+  const gait =
+    phase !== undefined && phase !== null
+      ? phase
+      : (Math.asin(Math.max(-0.999, Math.min(0.999, legFront))) / (Math.PI * 2) + 0.25) % 1;
+  drawAthlete(c, x, y, S, {
+    phase: tuck > 0.5 ? null : gait,
+    lean,
+    tuck,
+    colour,
+    tilt: angle,
+    shorts: '#141c33',
+    arms: tuck > 0.5 ? 'up' : 'run',
+  });
 }
+
+export { drawAthlete as athlete };
 
 /** Soft ground shadow that fades as the athlete rises. */
 export function shadow(c, x, y, scale, lift = 0) {
   c.save();
-  c.globalAlpha = Math.max(0.08, 0.42 - lift * 0.9);
-  c.fillStyle = '#000';
+  c.globalAlpha = Math.max(0.06, 0.5 - lift * 1.1);
+  const g = c.createRadialGradient(x, y + 2, 0, x, y + 2, 0.46 * scale);
+  g.addColorStop(0, 'rgba(0,0,0,0.7)');
+  g.addColorStop(0.5, 'rgba(0,0,0,0.28)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g;
   c.beginPath();
-  c.ellipse(x, y + 2, 0.4 * scale, 0.085 * scale, 0, 0, Math.PI * 2);
+  c.ellipse(x, y + 2, 0.46 * scale, 0.1 * scale, 0, 0, Math.PI * 2);
   c.fill();
   c.restore();
+}
+
+/** Speed streaks: horizontal lines that sell velocity without a blur filter. */
+export function speedLines(c, view, strength = 1) {
+  if (view.reduced || strength <= 0.02) return;
+  const { w, h, groundY } = view;
+  const n = Math.round(9 * Math.min(1, strength));
+  c.save();
+  c.lineCap = 'round';
+  for (let i = 0; i < n; i += 1) {
+    const seed = (view.time ?? 0) * 3.1 + i * 7.7;
+    const k = Math.abs(Math.sin(seed * 12.9898) * 43758.5453) % 1;
+    const y = groundY * (0.15 + k * 0.78);
+    const len = w * (0.05 + (1 - k) * 0.16) * strength;
+    const x = w * (((seed * 0.37) % 1) + 0.02) - len;
+    c.globalAlpha = 0.1 + k * 0.22 * strength;
+    c.strokeStyle = 'rgba(226,238,255,0.9)';
+    c.lineWidth = 1 + k * 1.6;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + len, y);
+    c.stroke();
+  }
+  c.restore();
+}
+
+/** Vignette + a whisper of grain: the cheapest way to stop canvas looking flat. */
+export function finishFrame(c, w, h) {
+  const v = c.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.32, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(1, 'rgba(0,0,0,0.42)');
+  c.fillStyle = v;
+  c.fillRect(0, 0, w, h);
 }
 
 /** Rounded pill with text — used for power meters and prompts. */

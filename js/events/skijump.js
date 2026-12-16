@@ -13,7 +13,7 @@ import {
   medalFor,
   NO_MEDAL,
 } from '../core.js';
-import { stadium, groundLines, metreMarks, figure, shadow, pill, meter, PALETTE } from '../draw.js';
+import { stadium, groundLines, metreMarks, athlete, shadow, pill, meter, PALETTE } from '../draw.js';
 
 const LIP = 26; // metres down the in-run, where the table ends
 const IN_RUN_SPEED = 24; // m/s down the in-run
@@ -111,69 +111,159 @@ function score(state) {
 }
 
 function draw(c, state, view) {
-  const { w, h, groundY } = view;
-  const scale = w / 150;
-  const lipX = w * 0.22;
+  const { w, h } = view;
 
-  groundLines(c, view, groundY, { every: 5, muted: 0.18 });
-  metreMarks(c, view, groundY, { every: 20, total: 150 });
-  c.fillStyle = 'rgba(90,120,160,0.35)';
-  c.fillRect(0, groundY, w, h - groundY);
+  const lipX = w * 0.2;
+  const lipY = h * 0.6;
+  const slope = (x) => {
+    const d = Math.max(0, x - lipX);
+    return lipY + d * 0.18 + d * d * 0.00008;
+  };
+  const scaleX = (w * 0.72) / 115; // px per metre beyond the lip
+
+  // --- sky -----------------------------------------------------------------
+  const sky = c.createLinearGradient(0, 0, 0, lipY);
+  sky.addColorStop(0, '#050a18');
+  sky.addColorStop(0.6, '#0e1c3c');
+  sky.addColorStop(1, '#26405f');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, w, h);
+
+  // Tree line on the ridge, silhouetted against the sky.
+  // Treeline: two offset rows of pines, irregular, softly darker than the sky.
+  for (let row = 0; row < 2; row += 1) {
+    c.fillStyle = row === 0 ? 'rgba(10, 22, 36, 0.75)' : 'rgba(6, 14, 26, 0.95)';
+    c.beginPath();
+    const base = lipY - 92 - row * 14;
+    c.moveTo(0, base);
+    for (let i = 0; i < 34; i += 1) {
+      const x = (i / 34) * w;
+      const k = Math.abs(Math.sin((i + row * 7) * 12.7) % 1);
+      const th = 14 + k * 26;
+      c.lineTo(x + w / 68, base - th);
+      c.lineTo(x + w / 34, base);
+    }
+    c.lineTo(w, base + 30);
+    c.lineTo(w, 0);
+    c.lineTo(0, 0);
+    c.closePath();
+    c.fill();
+  }
+
+  // --- the hill ------------------------------------------------------------
+  c.beginPath();
+  c.moveTo(0, lipY - 104);
+  c.lineTo(lipX, lipY);
+  const steps = 40;
+  for (let i = 1; i <= steps; i += 1) {
+    const x = lipX + ((w - lipX) * i) / steps;
+    c.lineTo(x, slope(x));
+  }
+  c.lineTo(w, h + 400);
+  c.lineTo(0, h + 400);
+  c.closePath();
+
+  const snow = c.createLinearGradient(0, lipY - 100, 0, h);
+  snow.addColorStop(0, '#f4f9ff');
+  snow.addColorStop(0.45, '#d8e6f7');
+  snow.addColorStop(1, '#9db3d0');
+  c.fillStyle = snow;
+  c.fill();
+
+  // Shaded face of the landing hill, so the slope has volume.
+  c.save();
+  c.clip();
+  const face = c.createLinearGradient(lipX, lipY, w, h);
+  face.addColorStop(0, 'rgba(80,110,150,0)');
+  face.addColorStop(1, 'rgba(60,88,128,0.35)');
+  c.fillStyle = face;
+  c.fillRect(lipX, lipY, w - lipX, h - lipY);
+  c.restore();
+
+  // --- in-run --------------------------------------------------------------
+  c.strokeStyle = 'rgba(120,150,190,0.55)';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(0, lipY - 104);
+  c.lineTo(lipX, lipY);
+  c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.75)';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(0, lipY - 110);
+  c.lineTo(lipX, lipY - 6);
+  c.stroke();
 
   // The take-off table
-  c.fillStyle = '#e8f0fb';
+  c.fillStyle = '#eef5ff';
   c.beginPath();
-  c.moveTo(0, groundY);
-  c.lineTo(lipX, groundY);
-  c.lineTo(lipX, groundY - 10);
-  c.lineTo(0, groundY - 26);
+  c.moveTo(lipX - 26, lipY - 4);
+  c.lineTo(lipX + 10, lipY + 2);
+  c.lineTo(lipX + 10, lipY + 8);
+  c.lineTo(lipX - 26, lipY + 2);
   c.closePath();
   c.fill();
 
-  const skierX =
-    state.phase === 'inrun' ? lipX - (LIP - state.x) * scale : lipX + Math.min(w * 0.6, (state.flightT / FLIGHT_TIME) * w * 0.55);
-  const lift =
-    state.phase === 'flight' ? Math.sin(clamp(state.flightT / FLIGHT_TIME, 0, 1) * Math.PI) * h * 0.34 : 0;
-  const skierY = groundY - 12 - lift;
+  // --- distance markers ----------------------------------------------------
+  for (let m = 20; m <= 110; m += 20) {
+    const x = lipX + m * scaleX;
+    if (x > w - 20) break;
+    const y = slope(x);
+    c.strokeStyle = 'rgba(40,70,110,0.35)';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x, y + 14);
+    c.stroke();
+    c.fillStyle = 'rgba(30,60,100,0.55)';
+    c.font = '700 11px ui-monospace, monospace';
+    c.textAlign = 'center';
+    c.textBaseline = 'top';
+    c.fillText(`${m}`, x, y + 16);
+  }
 
-  shadow(c, skierX, groundY, view.visual * 0.8, lift / (h * 0.4));
-  figure(c, skierX, skierY, view.visual * 0.8, {
-    lean: 0.7,
-    legFront: 0.35,
-    legBack: -0.35,
-    armFront: -0.5,
-    armBack: 0.5,
-    angle: state.phase === 'flight' ? -state.pitch * 0.35 : 0,
+  // --- skier ---------------------------------------------------------------
+  const S = Math.min(h * 0.25, w * 0.1);
+  let skierX;
+  let skierY;
+  if (state.phase === 'inrun') {
+    const k = clamp(state.x / LIP, 0, 1);
+    skierX = k * lipX;
+    skierY = lipY - 104 + k * 104;
+  } else {
+    const p = clamp(state.flightT / FLIGHT_TIME, 0, 1);
+    const landX = lipX + (state.distance || 0) * scaleX;
+    skierX = lipX + (landX - lipX) * p;
+    const groundAt = slope(skierX);
+    skierY = lipY + (groundAt - lipY) * p - Math.sin(p * Math.PI) * h * 0.2;
+  }
+
+  shadow(c, skierX, slope(skierX), S, 0.6);
+  athlete(c, skierX, skierY, S, {
+    phase: state.phase === 'inrun' ? (state.x * 0.35) % 1 : null,
+    lean: 0.5,
+    air: state.phase === 'inrun' ? null : 'ski',
+    arms: 'balance',
+    prop: 'ski',
+    tilt: state.phase === 'inrun' ? 0 : -0.22 + state.pitch * 0.22,
     colour: '#6ec6ff',
+    shorts: '#12203c',
   });
 
-  // Skis
-  c.strokeStyle = '#f4f6fc';
-  c.lineWidth = 4;
-  c.beginPath();
-  c.moveTo(skierX - 0.5 * view.visual * 0.8, skierY - 2);
-  c.lineTo(skierX + 0.7 * view.visual * 0.8, skierY - 6 - state.pitch * 10);
-  c.stroke();
-
-  if (state.phase === 'flight') {
-    const flat = Math.abs(state.pitch) < 0.35;
-    meter(c, w * 0.55, h * 0.12, w * 0.36, 14, clamp(1 - Math.abs(state.pitch), 0, 1), {
-      fill: flat ? PALETTE.good : PALETTE.accent,
-    });
-    c.fillStyle = 'rgba(255,255,255,0.6)';
-    c.font = '700 11px ui-sans-serif, system-ui, sans-serif';
-    c.textAlign = 'left';
-    c.textBaseline = 'bottom';
-    c.fillText('HOLD — KEEP SKIS FLAT', w * 0.55, h * 0.12 - 8);
-    if (flat) pill(c, 'FLAT', w * 0.55 + w * 0.12, h * 0.12 + 40, { fill: PALETTE.good, size: 13 });
-  } else if (state.phase === 'inrun') {
-    const toLip = Math.max(0, (LIP - state.x) / IN_RUN_SPEED);
-    if (toLip < 0.9) {
-      pill(c, 'NOW!', w * 0.5, h * 0.24, {
-        fill: toLip < 0.25 ? PALETTE.good : PALETTE.accent,
-        size: 26,
-      });
-    }
+  // Landing marker
+  if ((state.phase === 'landed' || state.phase === 'flight') && state.distance) {
+    const x = lipX + state.distance * scaleX;
+    const y = slope(x);
+    c.strokeStyle = 'rgba(255,183,3,0.85)';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(x, y - 26);
+    c.lineTo(x, y + 10);
+    c.stroke();
+    c.fillStyle = '#ffb703';
+    c.font = '800 13px ui-sans-serif, system-ui, sans-serif';
+    c.textAlign = 'center';
+    c.fillText(`${state.distance.toFixed(1)} m`, x, y - 32);
   }
 }
 
@@ -207,5 +297,6 @@ export default {
   scoreEvent: summariseRounds,
   medalFor: (s) => medalFor(s, medalBands) ?? NO_MEDAL,
   scroll: false,
+  background: 'custom',
   surface: 'snow',
 };

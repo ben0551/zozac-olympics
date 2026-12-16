@@ -13,7 +13,7 @@ import {
   medalFor,
   NO_MEDAL,
 } from '../core.js';
-import { stadium, groundLines, metreMarks, figure, shadow, pill, meter, PALETTE } from '../draw.js';
+import { stadium, groundLines, metreMarks, athlete, shadow, pill, meter, PALETTE } from '../draw.js';
 
 const CHARGE_TIME = 1.05; // seconds of hold to reach full power
 const MAX_DISTANCE = 88;
@@ -105,10 +105,45 @@ function score(state) {
 
 function draw(c, state, view) {
   const { w, h, groundY } = view;
-  const foulX = w * 0.1;
-  const scale = w / 100; // 0..100 m across the canvas
+  const foulX = w * 0.17;
+  const scale = w / 118; // 0..118 m across the canvas
 
-  groundLines(c, view, groundY, { every: 5, muted: 0.05 });
+  // Own backdrop: a stadium seen from the infield, not a running track.
+  const sky = c.createLinearGradient(0, 0, 0, groundY);
+  sky.addColorStop(0, '#050a18');
+  sky.addColorStop(0.55, '#0d1a38');
+  sky.addColorStop(1, '#22405f');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, w, groundY);
+  // Distant stand across the back of the infield, with a lit roofline.
+  const standH = h * 0.22;
+  const stand = c.createLinearGradient(0, groundY - standH, 0, groundY);
+  stand.addColorStop(0, 'rgba(12, 22, 42, 0.95)');
+  stand.addColorStop(1, 'rgba(6, 12, 24, 0.98)');
+  c.fillStyle = stand;
+  c.fillRect(0, groundY - standH, w, standH);
+  const crowd = c.createLinearGradient(0, groundY - standH, 0, groundY);
+  crowd.addColorStop(0, 'rgba(160, 180, 220, 0.16)');
+  crowd.addColorStop(1, 'rgba(160, 180, 220, 0.02)');
+  c.fillStyle = crowd;
+  c.fillRect(0, groundY - standH, w, standH);
+  c.fillStyle = 'rgba(255, 208, 140, 0.35)';
+  c.fillRect(0, groundY - standH, w, Math.max(2, h * 0.006));
+
+  // Grass infield
+  const grass = c.createLinearGradient(0, groundY, 0, h);
+  grass.addColorStop(0, '#20452f');
+  grass.addColorStop(1, '#0f2419');
+  c.fillStyle = grass;
+  c.fillRect(0, groundY, w, h - groundY);
+  c.strokeStyle = 'rgba(226,238,255,0.5)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(0, groundY + 0.5);
+  c.lineTo(w, groundY + 0.5);
+  c.stroke();
+
+  groundLines(c, view, groundY, { every: 5, muted: 0.04 });
   metreMarks(c, view, groundY, { every: 10, total: 100 });
 
   // Foul line and measuring arc marks
@@ -126,29 +161,22 @@ function draw(c, state, view) {
     c.setLineDash([]);
   }
 
-  // Athlete on the runway
-  shadow(c, foulX - w * 0.03, groundY, view.visual * 0.85, 0);
+  // Athlete on the runway. Non-scrolling events size the character from the
+  // frame, not from ppm, otherwise a 46 m-wide view shrinks them to a doll.
+  const S = Math.min(h * 0.32, w * 0.14);
+  shadow(c, foulX - w * 0.03, groundY, S, 0);
   const windUp = state.phase === 'charge' ? clamp(state.charge, 0, 1) : 1;
-  figure(c, foulX - w * 0.03, groundY, view.visual * 0.85, {
-    lean: 0.25 - windUp * 0.35,
-    legFront: 0.5,
-    legBack: -0.45,
-    armFront: -0.4 - windUp * 0.5,
-    armBack: 0.3 + windUp * 0.6,
+  athlete(c, foulX - w * 0.03, groundY, S, {
+    phase: null,
+    lean: 0.2 - windUp * 0.3,
+    arms: state.phase === 'charge' ? 'throw' : 'balance',
+    air: state.phase === 'charge' ? null : 'trail',
+    prop: state.phase === 'charge' ? 'javelin' : null,
     colour: PALETTE.accent,
+    shorts: '#12203c',
   });
 
-  // The spear
-  if (state.phase === 'charge') {
-    const jx = foulX - w * 0.03 + 0.2 * view.visual;
-    const jy = groundY - 1.85 * view.visual - windUp * 0.15 * view.visual;
-    c.strokeStyle = '#e6ecf8';
-    c.lineWidth = 3;
-    c.beginPath();
-    c.moveTo(jx - 26, jy + 18);
-    c.lineTo(jx + 10, jy - 12);
-    c.stroke();
-  } else if (state.phase === 'fly') {
+  if (state.phase === 'fly') {
     const p = clamp(state.flyT / 1.35, 0, 1);
     const x = foulX + state.distance * scale * p;
     const y = groundY - Math.sin(p * Math.PI) * h * 0.42 - h * 0.15;
@@ -215,4 +243,5 @@ export default {
   scoreEvent: summariseRounds,
   medalFor: (s) => medalFor(s, medalBands) ?? NO_MEDAL,
   scroll: false,
+  background: 'custom',
 };

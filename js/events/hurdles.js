@@ -2,6 +2,8 @@
 //
 // Run automatically, jump the ten hurdles, keep the rhythm. One button.
 
+import { finishLine, shadow, athlete } from '../draw.js';
+import { dust, spark, shards, ring, pop, addShake, flash, ghost } from '../fx.js';
 import {
   advance,
   consumePress,
@@ -91,6 +93,13 @@ function create({ round, difficulty }) {
   };
 }
 
+/** Screen-space anchor for effects, captured by the last draw. */
+function anchor(state) {
+  const vw = state.vw;
+  if (!vw) return null;
+  return { fx: state.fx, x: vw.runnerX, ground: vw.groundY, visual: vw.visual };
+}
+
 function step(state, dt) {
   if (state.done) return;
   if (consumePress(state) && !state.airborne) {
@@ -111,6 +120,11 @@ function tick(state, h) {
       state.airborne = false;
       state.airT = 0;
       state.height = 0;
+      const a = anchor(state);
+      if (a) {
+        dust(a.fx, a.x, a.ground, { n: 7, colour: 'rgba(206,222,255,0.5)', speed: 46, size: a.visual * 0.028 });
+        ring(a.fx, a.x, a.ground, { r0: 3, r1: a.visual * 0.42, colour: '214,226,255', life: 0.3, width: 2 });
+      }
     } else {
       state.height = jumpHeight(state.airT);
     }
@@ -134,22 +148,56 @@ function tick(state, h) {
           : 'stumble';
 
     hu.status = result;
+    const a = anchor(state);
     if (result === 'clean') {
       state.clean += 1;
       state.combo += 1;
       state.maxCombo = Math.max(state.maxCombo, state.combo);
       state.v = Math.min(V_MAX, state.v + CLEAN_BOOST);
+      if (a) {
+        spark(a.fx, a.x, a.ground - state.height * a.visual * 0.8, { n: 9, colour: '255,214,120', speed: 130, size: a.visual * 0.014 });
+        ring(a.fx, a.x, a.ground - a.visual * 0.5, { r0: 6, r1: a.visual * 0.55, colour: '255,183,3', life: 0.36, width: 2.5 });
+        if (state.combo >= 2) {
+          pop(a.fx, a.x + a.visual * 0.5, a.ground - a.visual * 1.5, `×${state.combo}`, {
+            colour: '#ffd166',
+            size: Math.round(a.visual * 0.13),
+            life: 0.8,
+          });
+        }
+        addShake(a.fx, 0.16);
+      }
     } else if (result === 'scraped') {
       state.scraped += 1;
       state.combo = 0;
       state.v *= 0.85;
       state.flinch = 1;
+      if (a) {
+        shards(a.fx, a.x + a.visual * 0.3, a.ground - state.height * a.visual, { n: 6, colour: '255,183,3', speed: 130, size: a.visual * 0.02 });
+        addShake(a.fx, 0.3);
+        pop(a.fx, a.x + a.visual * 0.45, a.ground - a.visual * 1.5, 'CLIP', { colour: '#ffb703', size: Math.round(a.visual * 0.11) });
+      }
     } else {
       state.stumbled += 1;
       state.combo = 0;
       state.v *= 0.55;
       state.stumbleTimer = STUMBLE_TIME;
       state.flinch = 1;
+      if (a) {
+        shards(a.fx, a.x + a.visual * 0.3, a.ground - a.visual * 0.5, { n: 10, colour: '255,107,107', speed: 190, size: a.visual * 0.024 });
+        addShake(a.fx, 0.8);
+        flash(a.fx, 0.5, '255,107,107');
+        pop(a.fx, a.x + a.visual * 0.5, a.ground - a.visual * 1.55, 'STUMBLE', { colour: '#ff6b6b', size: Math.round(a.visual * 0.12) });
+      }
+    }
+  }
+
+  // Footfall dust: one small puff per stride, so the ground reacts to the runner.
+  if (!state.airborne && state.stumbleTimer <= 0) {
+    state._dustT = (state._dustT ?? 0) + h;
+    if (state._dustT > 0.115) {
+      state._dustT = 0;
+      const a = anchor(state);
+      if (a) dust(a.fx, a.x - a.visual * 0.1, a.ground, { n: 2, colour: 'rgba(200,216,248,0.32)', speed: 26, size: a.visual * 0.016, up: -14 });
     }
   }
 
@@ -193,100 +241,116 @@ function score(state) {
 // Drawing
 // ---------------------------------------------------------------------------
 
-function draw(c, state, view) {
-  const { w, h, groundY, runnerX, camX, ppm, visual } = view;
+const CHALK = '#e9f1ff';
 
-  const finishX = (DISTANCE - camX) * ppm;
-  if (finishX > -20 && finishX < w + 20) {
-    const band = h - groundY;
-    const stripes = 8;
-    for (let i = 0; i < stripes; i += 1) {
-      c.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.9)' : 'rgba(20,25,45,0.9)';
-      c.fillRect(finishX - 6, groundY + (band / stripes) * i, 12, band / stripes);
-    }
-  }
+/**
+ * A hurdle, drawn with a front and a back rail so it has thickness.
+ * `H` is the height in px; everything else is proportional.
+ */
+function drawHurdle(c, x, groundY, H, status) {
+  const w = Math.max(3, H * 0.055);
+  const gapTop = groundY - H;
 
-  const shakeX = state.flinch > 0 && !view.reduced ? (Math.random() - 0.5) * 6 * state.flinch : 0;
+  const rail =
+    status === 'clean'
+      ? '#5ee0a0'
+      : status === 'stumble'
+        ? '#ff6b6b'
+        : status === 'scraped'
+          ? '#ffb703'
+          : CHALK;
+  const post = status === 'pending' ? 'rgba(226,238,255,0.82)' : rail;
 
-  for (const hu of state.hurdles) {
-    const x = (hu.d - camX) * ppm + shakeX;
-    if (x < -60 || x > w + 60) continue;
-    const heightPx = 0.84 * visual;
-    const postW = Math.max(3, heightPx * 0.07);
-    c.fillStyle =
-      hu.status === 'clean'
-        ? 'rgba(94, 224, 160, 0.85)'
-        : hu.status === 'stumble'
-          ? 'rgba(255, 107, 107, 0.9)'
-          : '#ffb703';
-    c.fillRect(x - postW / 2, groundY - heightPx, postW, heightPx);
-    c.fillRect(x + postW * 3 - postW / 2, groundY - heightPx, postW, heightPx);
-    c.fillRect(x - postW / 2, groundY - heightPx, postW * 4, postW * 1.6);
-  }
-
-  drawRunner(c, runnerX + shakeX, groundY - state.height * visual, visual, state);
-}
-
-function drawRunner(c, x, y, scale, state) {
-  const shadow = c.createRadialGradient(x, y, 0, x, y, 0.5 * scale);
-  shadow.addColorStop(0, 'rgba(0,0,0,0.45)');
-  shadow.addColorStop(1, 'rgba(0,0,0,0)');
+  // Contact shadow
   c.save();
-  c.globalAlpha = Math.max(0.15, 0.5 - state.height * 0.35);
-  c.fillStyle = shadow;
+  c.globalAlpha = 0.3;
+  c.fillStyle = '#000';
   c.beginPath();
-  c.ellipse(x, y + 2, 0.42 * scale, 0.09 * scale, 0, 0, Math.PI * 2);
+  c.ellipse(x + w * 1.5, groundY + 2, w * 5, w * 1.1, 0, 0, Math.PI * 2);
   c.fill();
   c.restore();
 
-  const hipY = y - 0.92 * scale;
-  const shoulderY = y - 1.42 * scale;
-  const headY = y - 1.64 * scale;
+  // Back structure, offset to imply depth
+  c.fillStyle = 'rgba(10,16,34,0.85)';
+  c.fillRect(x - w / 2 + w * 1.2, gapTop + w * 0.6, w, H - w * 0.6);
+  c.fillRect(x + w * 3.4, gapTop + w * 0.6, w, H - w * 0.6);
+  c.fillRect(x - w / 2 + w * 1.2, gapTop + w * 0.6, w * 4.4, w * 1.5);
 
-  const phase = (state.x * 2.2) % (Math.PI * 2);
-  const stride = state.airborne ? 0.35 : Math.sin(phase);
-  const stride2 = state.airborne ? -0.75 : Math.sin(phase + Math.PI);
-
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-
-  c.strokeStyle = '#f4f6fc';
-  c.lineWidth = Math.max(2, 0.1 * scale);
-  c.beginPath();
-  c.moveTo(x, hipY);
-  c.lineTo(x, shoulderY);
-  c.stroke();
-
-  for (const s of [stride, stride2]) {
-    c.beginPath();
-    c.moveTo(x, hipY);
-    c.lineTo(x + s * 0.3 * scale, hipY + 0.42 * scale);
-    c.lineTo(x + s * 0.58 * scale, y - Math.abs(s) * 0.14 * scale);
-    c.stroke();
+  // Front posts and the crossboard
+  c.fillStyle = post;
+  c.fillRect(x - w / 2, gapTop, w, H);
+  c.fillRect(x + w * 3.5, gapTop, w, H);
+  c.fillRect(x - w / 2, gapTop, w * 4.4, w * 2.6);
+  c.fillStyle = 'rgba(12,18,36,0.85)';
+  c.fillRect(x - w / 2, gapTop + w * 2.6, w * 4.4, w * 0.5);
+  c.fillStyle = 'rgba(255,255,255,0.9)';
+  for (let i = 0; i < 4; i += 1) {
+    if (i % 2 === 0) c.fillRect(x + w * (i * 1.1), gapTop + w * 0.55, w * 1.1, w * 0.9);
   }
 
-  c.strokeStyle = '#c9d4ee';
-  for (const s of [-stride, -stride2]) {
-    c.beginPath();
-    c.moveTo(x, shoulderY);
-    c.lineTo(x + s * 0.26 * scale, shoulderY + 0.22 * scale);
-    c.lineTo(x + s * 0.44 * scale, shoulderY + 0.42 * scale);
-    c.stroke();
+  // Base plates: dark weights, not bright slabs.
+  c.fillStyle = 'rgba(18,26,48,0.95)';
+  c.fillRect(x - w * 1.3, groundY - w * 0.8, w * 3, w * 0.8);
+  c.fillRect(x + w * 2.5, groundY - w * 0.8, w * 3, w * 0.8);
+  c.fillStyle = 'rgba(226,238,255,0.25)';
+  c.fillRect(x - w * 1.3, groundY - w * 0.8, w * 3, Math.max(1, w * 0.18));
+  c.fillRect(x + w * 2.5, groundY - w * 0.8, w * 3, Math.max(1, w * 0.18));
+
+  // Highlight along the top edge of the bar
+  c.fillStyle = 'rgba(255,255,255,0.45)';
+  c.fillRect(x - w / 2, gapTop, w * 4.4, Math.max(1, w * 0.35));
+
+  if (status === 'clean' || status === 'stumble' || status === 'scraped') {
+    c.save();
+    c.globalAlpha = 0.35;
+    c.shadowColor = rail;
+    c.shadowBlur = H * 0.28;
+    c.fillStyle = rail;
+    c.fillRect(x - w / 2, gapTop, w * 4.4, w * 1.7);
+    c.restore();
+  }
+}
+
+function draw(c, state, view) {
+  const { w, h, groundY, runnerX, camX, ppm, visual, fx, reduced } = view;
+  state.vw = { runnerX, groundY, visual, w };
+
+  finishLine(c, view, groundY, DISTANCE);
+
+  // Hurdles behind the athlete read under it; the one at the athlete's feet
+  // draws in front, so a jump actually looks like a jump.
+  for (const hu of state.hurdles) {
+    const x = (hu.d - camX) * ppm;
+    if (x < -80 || x > w + 80) continue;
+    if (x < runnerX + 6) drawHurdle(c, x, groundY, 0.84 * visual, hu.status);
   }
 
-  c.fillStyle = '#ffb703';
-  c.beginPath();
-  c.moveTo(x - 0.14 * scale, shoulderY + 0.02 * scale);
-  c.lineTo(x + 0.14 * scale, shoulderY + 0.02 * scale);
-  c.lineTo(x + 0.11 * scale, hipY - 0.02 * scale);
-  c.lineTo(x - 0.11 * scale, hipY - 0.02 * scale);
-  c.closePath();
-  c.fill();
+  const lift = state.height;
+  const phase = (state.x * 0.225) % 1;
 
-  c.fillStyle = '#f4f6fc';
-  c.beginPath();
-  c.arc(x, headY, 0.11 * scale, 0, Math.PI * 2);
-  c.fill();
+  shadow(c, runnerX, groundY, visual, lift);
+
+  // Motion trail: only when actually moving fast.
+  if (!reduced && state.v > 8.4 && !state.airborne) {
+    ghost(fx, runnerX - 6, groundY, visual, (cc, gx, gy, s) => {
+      athlete(cc, gx, gy, s, { phase: (phase - 0.04 + 1) % 1, lean: 0.42, colour: '#ffb703' });
+    }, { life: 0.18, alpha: 0.16 });
+  }
+
+  athlete(c, runnerX, groundY, visual, {
+    phase: state.airborne ? null : phase,
+    lift,
+    lean: state.stumbleTimer > 0 ? 0.55 : 0.42,
+    air: state.airborne ? 'hurdle' : null,
+    arms: state.airborne ? 'run' : 'run',
+    colour: state.flinch > 0.4 ? '#ff8a5b' : '#ffb703',
+  });
+
+  for (const hu of state.hurdles) {
+    const x = (hu.d - camX) * ppm;
+    if (x < -80 || x > w + 80) continue;
+    if (x >= runnerX + 6) drawHurdle(c, x, groundY, 0.84 * visual, hu.status);
+  }
 }
 
 function hud(state) {
@@ -309,6 +373,7 @@ export default {
   buttonLabel: 'JUMP',
   rounds: ROUND_NAMES.length,
   roundName: (i) => ROUND_NAMES[i] ?? `Round ${i + 1}`,
+  speedHint: (s) => Math.max(0, Math.min(1, (s.v - 6.8) / 3.2)),
   medals: bands(1900, 1350, 780),
   create,
   step,
