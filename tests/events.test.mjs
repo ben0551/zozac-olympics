@@ -27,7 +27,7 @@ import hurdles, { hurdleLayout } from '../js/events/hurdles.js';
 import dash from '../js/events/dash.js';
 import javelin from '../js/events/javelin.js';
 import skijump from '../js/events/skijump.js';
-import slalom from '../js/events/slalom.js';
+import slalom, { gateLaneWindow } from '../js/events/slalom.js';
 
 const ALL = [hurdles, dash, javelin, skijump, slalom];
 const DT = 1 / 120;
@@ -135,6 +135,15 @@ test('the roster lists every playable event under a real season', () => {
   for (const s of SEASONS) assert.equal(s.events.length, 10);
 });
 
+test('all playable event descriptors and roster entries agree on round counts', () => {
+  for (const d of ALL) {
+    const listed = event(d.id);
+    assert.equal(listed.descriptor.rounds, d.rounds, `${d.id} roster rounds`);
+    assert.match(listed.blurb, /^(?!Eight races)/, `${d.id} stale round copy`);
+  }
+  assert.deepEqual(ALL.map((d) => d.rounds), [3, 3, 3, 3, 3]);
+});
+
 test('unbuilt roster entries are not playable', () => {
   const soon = SEASONS.flatMap((s) => s.events).filter((e) => !e.playable);
   assert.equal(soon.length, EVENT_IDS.size - PLAYABLE_COUNT);
@@ -229,6 +238,14 @@ test('dash: keeping the beat scores better than ignoring it', () => {
   assert.ok(onBeat.total > offBeat.total, `${onBeat.total} vs ${offBeat.total}`);
 });
 
+test('dash: a press after a resolved beat cannot score as that beat', () => {
+  const s = dash.create({ round: 0, difficulty: 0 });
+  s.phase = 'run'; s.t = 1.01; s.nextBeat = 1; s.pressThisBeat = false;
+  notePress(s.actions, s.t);
+  dash.step(s, DT);
+  assert.equal(s.hits, 0);
+});
+
 // ---------------------------------------------------------------------------
 // Javelin
 // ---------------------------------------------------------------------------
@@ -255,6 +272,15 @@ test('javelin: releasing at full power throws furthest', () => {
     return s;
   })());
   assert.ok(perfect.total > 1500, `perfect throw scored ${perfect.total}`);
+});
+
+test('javelin: charge feedback distinguishes build, sweet spot, and overcharge', () => {
+  const s = javelin.create({ round: 0 });
+  assert.match(javelin.hud(s).secondary, /BUILD/);
+  s.charge = 0.96;
+  assert.match(javelin.hud(s).secondary, /RELEASE/);
+  s.charge = 1.12;
+  assert.match(javelin.hud(s).secondary, /OVER/);
 });
 
 test('javelin: over-holding costs distance', () => {
@@ -318,6 +344,31 @@ test('skijump: holding in flight improves style', () => {
 // Slalom
 // ---------------------------------------------------------------------------
 
+test('slalom: collision lane window matches the visible gate aperture boundaries', () => {
+  const left = gateLaneWindow(-1);
+  const right = gateLaneWindow(1);
+  assert.ok(Math.abs(left.min + 1.24) < 0.01 && Math.abs(left.max + 0.29) < 0.01);
+  assert.ok(Math.abs(right.min - 0.29) < 0.01 && Math.abs(right.max - 1.24) < 0.01);
+});
+
+test('slalom: a skier just outside the visible opening misses the gate', () => {
+  const s = slalom.create({ round: 0, difficulty: 0 });
+  s.x = 29.9;
+  s.v = 20;
+  s.lane = -0.28;
+  slalom.step(s, 0.01);
+  assert.equal(s.gates[0].status, 'missed');
+});
+
+test('slalom: a skier at the visible opening boundary can clear the gate', () => {
+  const s = slalom.create({ round: 0, difficulty: 0 });
+  s.x = 29.9;
+  s.v = 20;
+  s.lane = -0.30;
+  slalom.step(s, 0.01);
+  assert.equal(s.gates[0].status, 'clean');
+});
+
 test('slalom: steering into the gates clears the course', () => {
   const s = play(slalom, 0, (st) => {
     const next = st.gates.find((g) => g.status === 'pending');
@@ -338,6 +389,13 @@ test('slalom: never steering misses gates and pays a penalty', () => {
   assert.ok(s.missed > 0);
   assert.ok(s.pad > 0);
   assert.ok(slalom.score(s).total < 1200);
+});
+
+test('slalom: guidance identifies the next gate side and whether to carve', () => {
+  const s = slalom.create({ round: 0, difficulty: 0 });
+  assert.match(slalom.hud(s).guidance, /LEFT/);
+  s.lane = -0.7;
+  assert.match(slalom.hud(s).guidance, /HOLD/);
 });
 
 // ---------------------------------------------------------------------------

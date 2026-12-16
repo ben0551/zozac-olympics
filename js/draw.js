@@ -308,6 +308,25 @@ export function stadium(c, view, { groundRatio = 0.72, surface = 'track' } = {})
   drawSky(c, w, h, groundY);
   drawSkyline(c, w, h, groundY, camX, ppm);
 
+  // Stadium light cones and a low atmospheric bloom give the venue a lit,
+  // televised-night silhouette instead of a flat painted backdrop.
+  c.save();
+  c.globalCompositeOperation = 'screen';
+  for (const [lx, lean] of [[w * 0.08, 0.12], [w * 0.92, -0.12]]) {
+    const beam = c.createLinearGradient(lx, 0, lx + lean * w, groundY * 0.8);
+    beam.addColorStop(0, 'rgba(185,211,255,0.15)');
+    beam.addColorStop(1, 'rgba(185,211,255,0)');
+    c.fillStyle = beam;
+    c.beginPath();
+    c.moveTo(lx - w * 0.025, 0);
+    c.lineTo(lx + w * 0.025, 0);
+    c.lineTo(lx + lean * w + w * 0.22, groundY);
+    c.lineTo(lx + lean * w - w * 0.22, groundY);
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+
   const standTop = groundY * 0.54;
   const standH = groundY * 0.3;
   const crowd = crowdLayer(w, h, standTop, standH);
@@ -359,6 +378,16 @@ export function stadium(c, view, { groundRatio = 0.72, surface = 'track' } = {})
   c.fillRect(0, wallY, w, wallH);
   c.fillStyle = 'rgba(255,183,3,0.5)';
   c.fillRect(0, wallY + wallH * 0.45, w, Math.max(1, wallH * 0.1));
+  // Repeating luminous sponsor panels break up the wall and add trackside scale.
+  const panelW = Math.max(38, w * 0.105);
+  const shift = -((camX * ppm) % (panelW * 2));
+  for (let x = shift; x < w + panelW; x += panelW * 2) {
+    c.fillStyle = 'rgba(255,183,3,0.13)';
+    c.fillRect(x, wallY + wallH * 0.13, panelW, wallH * 0.7);
+    c.strokeStyle = 'rgba(210,226,255,0.16)';
+    c.lineWidth = 1;
+    c.strokeRect(x + 2, wallY + wallH * 0.17, panelW - 4, wallH * 0.62);
+  }
 
   drawTrack(c, w, h, groundY, camX, ppm, surface);
 

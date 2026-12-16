@@ -217,6 +217,15 @@ export function athlete(c, x, y, S, pose = {}) {
   c.strokeStyle = OUTLINE;
   c.lineWidth = 2.4;
   c.stroke();
+  // Readable eye and ear make the helmeted silhouette feel alive.
+  c.fillStyle = '#182033';
+  c.beginPath();
+  c.arc(headX + m(0.073), headY - m(0.008), Math.max(1.2, m(0.018)), 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = SKIN_LIGHT;
+  c.beginPath();
+  c.arc(headX - m(0.105), headY + m(0.018), m(0.032), 0, Math.PI * 2);
+  c.fill();
   // Cap
   c.fillStyle = colour;
   c.beginPath();
@@ -317,6 +326,28 @@ function drawTorso(c, shX, shY, hipX, hipY, lean, m, colour, shorts) {
   c.strokeStyle = OUTLINE;
   c.lineWidth = 2.6;
   c.stroke();
+
+  // Bright chest panel and event bib, legible on the moving silhouette.
+  c.save();
+  c.clip();
+  c.fillStyle = 'rgba(255,255,255,0.17)';
+  c.beginPath();
+  c.moveTo(shX - m(0.13), shY + m(0.08));
+  c.lineTo(shX + m(0.12), shY + m(0.08));
+  c.lineTo(hipX + m(0.06), hipY - m(0.02));
+  c.lineTo(hipX - m(0.07), hipY - m(0.02));
+  c.closePath();
+  c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.92)';
+  c.beginPath();
+  c.roundRect(shX - m(0.075), shY + m(0.17), m(0.15), m(0.19), m(0.025));
+  c.fill();
+  c.fillStyle = '#17213b';
+  c.font = `900 ${Math.max(5, m(0.085))}px system-ui, sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('ZO', shX, shY + m(0.265));
+  c.restore();
 
   // Shorts: a short, tight block under the jersey hem.
   c.save();

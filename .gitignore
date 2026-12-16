@@ -2,6 +2,9 @@
 .impeccable/
 .DS_Store
 node_modules/
+__pycache__/
+*.pyc
+scores.sqlite3*
 
 # Editors
 .vscode/

@@ -1,0 +1,24 @@
+[Unit]
+Description=ZOZAC Olympics scoreboard API
+After=network.target
+
+[Service]
+Type=simple
+User=zozac-scoreboard
+Group=zozac-scoreboard
+WorkingDirectory=/opt/zozac-scoreboard
+Environment=PORT=8787
+Environment=SCOREBOARD_DB=/var/lib/zozac-scoreboard/scores.sqlite3
+Environment=ALLOWED_ORIGINS=https://www.zozac.com.au,https://zozac.com.au,https://ben0551.github.io
+ExecStart=/usr/bin/python3 /opt/zozac-scoreboard/app.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/zozac-scoreboard
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

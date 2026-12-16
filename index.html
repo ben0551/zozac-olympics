@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b1020" />
     <meta
       name="description"
-      content="ZOZAC Olympics — a touch-first browser arcade for Zoe and Zac. Eight races, ten hurdles, one rhythm."
+      content="ZOZAC Olympics — a touch-first browser arcade for Zoe and Zac. Three-round events across ten sports and two seasons."
     />
     <title>ZOZAC Olympics</title>
     <link rel="stylesheet" href="css/styles.css" />
@@ -47,7 +47,7 @@
               />
             </label>
             <p class="field__help" id="nickname-help">
-              Saved on this device only. 14 characters max.
+              Shown on the public leaderboard. 14 characters max; use a nickname, not your real name.
             </p>
             <button class="btn btn--primary btn--wide" type="submit" id="nickname-submit">
               Light the flame
@@ -55,8 +55,8 @@
           </form>
 
           <p class="fineprint">
-            No account, no network, no personal data. Scores stay on this device until
-            the leaderboard API is switched on.
+            No account needed. Your nickname and best event scores are shared on the global leaderboard.
+            Your results are also saved on this device.
           </p>
         </div>
       </section>
@@ -85,13 +85,10 @@
           <aside class="panel panel--board" aria-labelledby="board-title">
             <div class="panel__head">
               <h3 id="board-title" class="panel__title">Leaderboard</h3>
-              <p class="panel__hint">Sample field — local only</p>
+              <p class="panel__hint" id="board-status">Loading shared standings…</p>
             </div>
             <ol class="board" id="board-list"></ol>
-            <p class="panel__note">
-              These are placeholder rivals shipped with the build. Live standings need the
-              leaderboard API (slice 4), which is not connected yet.
-            </p>
+            <p class="panel__note" id="board-note">Global scores use nicknames only. Scores are self-reported and can be manipulated; do not treat this board as verified competition.</p>
           </aside>
         </div>
 

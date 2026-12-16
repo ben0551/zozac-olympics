@@ -8,6 +8,7 @@
   "scripts": {
     "start": "python3 -m http.server 8000",
     "test": "node --test tests/",
+    "test:scoreboard": "python3 -m unittest server.test_scoreboard -v",
     "balance": "node tools/balance.mjs"
   },
   "engines": {

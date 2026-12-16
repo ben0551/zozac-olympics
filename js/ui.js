@@ -14,6 +14,7 @@ import {
   PLAYABLE_COUNT,
 } from './registry.js';
 import * as store from './storage.js';
+import { leaderboard, submitBest } from './scoreboard.js';
 import { stadium, finishFrame, speedLines } from './draw.js';
 import { createFx, resetFx, updateFx, drawParticles, drawGhosts, drawFlash, shakeOffset } from './fx.js';
 
@@ -237,41 +238,38 @@ function renderHub() {
   $('#total-overall').textContent = fmtScore(store.overallTotal(state));
 }
 
-const SAMPLE_RIVALS = [
-  { name: 'Zoe', score: 2180 },
-  { name: 'Zac', score: 1840 },
-  { name: 'Uncle Pete', score: 1520 },
-  { name: 'Coach Marnie', score: 1210 },
-  { name: 'Nan', score: 940 },
-  { name: 'The Dog', score: 610 },
-];
-
 function seasonScore(seasonId) {
-  let total = 0;
-  for (const id of Object.keys(state.results)) {
-    if (findEvent(id)?.seasonId === seasonId) total += state.results[id].score;
-  }
-  return total;
+  return store.seasonTotal(state, seasonId, { event: findEvent });
 }
 
-function renderBoard(season) {
+let boardRequestId = 0;
+async function renderBoard(season) {
+  const requestId = ++boardRequestId;
   const list = $('#board-list');
-  list.innerHTML = '';
-  const rows = SAMPLE_RIVALS.map((r) => ({ ...r, you: false }));
-  const mine = seasonScore(season.id);
-  if (mine) rows.push({ name: state.nickname || 'You', score: mine, you: true });
-  rows.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-
-  for (const row of rows) {
+  const status = $('#board-status');
+  list.replaceChildren();
+  try {
+    const response = await leaderboard(season.id);
+    if (requestId !== boardRequestId) return;
+    for (const row of response.entries) {
+      const li = document.createElement('li');
+      li.className = 'board__row';
+      const name = document.createElement('span');
+      name.className = 'board__name';
+      name.textContent = row.nickname;
+      const score = document.createElement('span');
+      score.className = 'board__score';
+      score.textContent = fmtScore(row.score);
+      li.append(name, score);
+      list.append(li);
+    }
+    status.textContent = response.entries.length ? 'Global standings' : 'No scores yet — be first!';
+  } catch {
+    if (requestId !== boardRequestId) return;
+    status.textContent = 'Scoreboard offline';
     const li = document.createElement('li');
-    li.className = `board__row${row.you ? ' board__row--you' : ''}`;
-    const name = document.createElement('span');
-    name.className = 'board__name';
-    name.textContent = row.name;
-    const score = document.createElement('span');
-    score.className = 'board__score';
-    score.textContent = fmtScore(row.score);
-    li.append(name, score);
+    li.className = 'board__row';
+    li.textContent = 'Global standings unavailable. Your personal bests remain saved on this device.';
     list.append(li);
   }
 }
@@ -311,6 +309,7 @@ function openBrief(eventId) {
 function startEvent(eventId) {
   const desc = findDescriptor(eventId);
   if (!desc) return;
+  steerPointers.clear();
   session = { desc, eventId, roundIndex: 0, roundScores: [] };
   startRound(0);
 }
@@ -469,12 +468,7 @@ function finishRound() {
   const prior = state?.results?.[session.eventId];
   const noteBits = [score.verdict];
   if (prior) {
-    const ahead = score.total >= prior.score;
-    noteBits.push(
-      ahead
-        ? `This round beats your best run (${fmtScore(prior.score)}).`
-        : `Your best run is ${fmtScore(prior.score)} points.`,
-    );
+    noteBits.push(`Event best: ${fmtScore(prior.score)} points across ${prior.rounds ?? session.desc.rounds} rounds. Your event total is confirmed after the final round.`);
   }
   $('#round-note').textContent = noteBits.join(' ');
 
@@ -539,9 +533,23 @@ function showEventResult() {
 
   $('#event-note').textContent = improved
     ? previous
-      ? `New personal best, up from ${fmtScore(previous.score)}.`
+      ? `New personal best, up from ${fmtScore(previous.score)}. Saved on this device.`
       : 'First result for this event, saved on this device.'
     : `Not your best — your ${fmtScore(previous.score)} stands.`;
+  if (state.nickname && (improved ? result.score : previous?.score) > 0) {
+    const currentSession = session;
+    const bestScore = improved ? result.score : previous.score;
+    submitBest({ nickname: state.nickname, eventId: result.eventId, seasonId: result.seasonId, score: bestScore })
+      .then(() => {
+        if (session === currentSession) $('#event-note').textContent += ' Best shared globally.';
+        renderBoard(SEASONS.find((s) => s.id === activeSeasonId));
+      })
+      .catch(() => {
+        if (session === currentSession) $('#event-note').textContent += ' Global upload failed; your local best is safe. Complete this event again to retry.';
+      });
+  } else if (improved && !state.nickname) {
+    $('#event-note').textContent += ' Set a nickname on the home screen to share globally.';
+  }
 
   renderBreakdown($('#event-breakdown'), [
     ['Rounds completed', `${summary.rounds} of ${desc.rounds}`],
@@ -678,32 +686,51 @@ function bindPressButton(btn) {
     e.preventDefault();
     const s = activeState();
     if (s) notePress(s.actions, s.t);
+    // Keep the hold alive if a thumb drifts beyond the button; release only
+    // when the captured pointer actually lifts or the browser cancels it.
+    try { btn.setPointerCapture(e.pointerId); } catch { /* best effort */ }
   };
-  const up = () => {
+  const up = (e) => {
     const s = session?.state;
     if (s) noteRelease(s.actions, s.t);
+    if (e?.pointerId !== undefined && btn.hasPointerCapture?.(e.pointerId)) {
+      try { btn.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+    }
   };
   btn.addEventListener('pointerdown', down);
   btn.addEventListener('pointerup', up);
   btn.addEventListener('pointercancel', up);
-  btn.addEventListener('pointerleave', up);
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
 }
+
+function updateSteer(actions) {
+  let latest = null;
+  for (const value of steerPointers.values()) if (!latest || value.order > latest.order) latest = value;
+  actions.steer = latest?.dir ?? 0;
+}
+const steerPointers = new Map();
+let steerOrder = 0;
 
 function bindSteerButton(btn, dir) {
   const down = (e) => {
     e.preventDefault();
     const s = activeState();
-    if (s) s.actions.steer = dir;
+    if (!s) return;
+    steerPointers.set(e.pointerId, { dir, order: ++steerOrder });
+    updateSteer(s.actions);
+    try { btn.setPointerCapture(e.pointerId); } catch { /* best effort */ }
   };
-  const up = () => {
-    const s = session?.state;
-    if (s && s.actions.steer === dir) s.actions.steer = 0;
+  const up = (e) => {
+    steerPointers.delete(e.pointerId);
+    if (session?.state) updateSteer(session.state.actions);
+    if (e?.pointerId !== undefined && btn.hasPointerCapture?.(e.pointerId)) {
+      try { btn.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+    }
   };
   btn.addEventListener('pointerdown', down);
   btn.addEventListener('pointerup', up);
   btn.addEventListener('pointercancel', up);
-  btn.addEventListener('pointerleave', up);
+  btn.addEventListener('lostpointercapture', up);
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
@@ -714,7 +741,8 @@ function initInput() {
     if (!s) return;
     if (session.desc.input === 'steer') {
       const rect = canvas.getBoundingClientRect();
-      s.actions.steer = (e.clientX - rect.left) / rect.width < 0.5 ? -1 : 1;
+      steerPointers.set(e.pointerId, { dir: (e.clientX - rect.left) / rect.width < 0.5 ? -1 : 1, order: ++steerOrder });
+      updateSteer(s.actions);
     } else {
       notePress(s.actions, s.t);
     }
@@ -727,16 +755,19 @@ function initInput() {
 
   const canvasMove = (e) => {
     const s = session?.state;
-    if (!s || session.desc.input !== 'steer' || !e.buttons) return;
+    if (!s || session.desc.input !== 'steer' || !e.buttons || !steerPointers.has(e.pointerId)) return;
     const rect = canvas.getBoundingClientRect();
-    s.actions.steer = (e.clientX - rect.left) / rect.width < 0.5 ? -1 : 1;
+    steerPointers.set(e.pointerId, { dir: (e.clientX - rect.left) / rect.width < 0.5 ? -1 : 1, order: ++steerOrder });
+    updateSteer(s.actions);
   };
 
   const canvasUp = (e) => {
     const s = session?.state;
     if (!s) return;
-    if (session.desc.input === 'steer') s.actions.steer = 0;
-    else noteRelease(s.actions, s.t);
+    if (session.desc.input === 'steer') {
+      steerPointers.delete(e.pointerId);
+      updateSteer(s.actions);
+    } else noteRelease(s.actions, s.t);
   };
 
   canvas.addEventListener('pointerdown', canvasDown);

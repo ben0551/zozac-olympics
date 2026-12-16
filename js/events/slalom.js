@@ -19,8 +19,24 @@ const COURSE = 320; // metres of piste
 const SPEED = 19; // m/s, plus a little build
 const ACCEL = 5;
 const STEER_RATE = 1.85; // lane units per second
+const GATE_CENTER = 0.55;
+const GATE_HALF_HEIGHT = 0.34;
+const SKIER_LANE_SCALE = 0.72;
 const GATE_PENALTY = 0.9; // seconds added per missed gate
 const ROUND_NAMES = ['First run', 'Second run', 'The final'];
+
+// Convert the rendered opening into lane coordinates. Keep collision and
+// player guidance tied to the same screen-space geometry as draw().
+export function gateLaneWindow(side) {
+  const centre = side * GATE_CENTER / SKIER_LANE_SCALE;
+  const radius = GATE_HALF_HEIGHT / SKIER_LANE_SCALE;
+  return { min: centre - radius, max: centre + radius };
+}
+
+function inGateWindow(lane, side) {
+  const { min, max } = gateLaneWindow(side);
+  return lane >= min && lane <= max;
+}
 
 function gateLayout(round) {
   const n = ROUND_NAMES.length;
@@ -68,7 +84,7 @@ function step(state, dt) {
 
     for (const g of s.gates) {
       if (g.status !== 'pending' || prev >= g.d || s.x < g.d) continue;
-      const through = Math.sign(s.lane) === g.side && Math.abs(s.lane) > 0.18;
+      const through = inGateWindow(s.lane, g.side);
       if (through) {
         g.status = 'clean';
         s.clean += 1;
@@ -129,12 +145,32 @@ function draw(c, state, view) {
   c.fillStyle = sky;
   c.fillRect(0, 0, w, h);
 
+  // Dark spruce walls frame the piste; staggered peaks create a clear alpine horizon.
+  for (let bank = 0; bank < 2; bank += 1) {
+    c.fillStyle = bank ? 'rgba(7,18,31,0.94)' : 'rgba(21,39,58,0.78)';
+    c.beginPath();
+    const edgeY = bank ? top + corridorH * 0.13 : top - corridorH * 0.02;
+    c.moveTo(0, edgeY);
+    for (let i = 0; i < 30; i += 1) {
+      const x = i * w / 30;
+      const high = edgeY + (bank ? 22 : -14) - ((i * 31 % 17) * (bank ? 2.2 : 2.8));
+      c.lineTo(x + w / 60, high); c.lineTo(x + w / 30, edgeY);
+    }
+    c.lineTo(w, h); c.lineTo(0, h); c.closePath(); c.fill();
+  }
+
   const snow = c.createLinearGradient(0, top, 0, bottom);
   snow.addColorStop(0, '#dbe6f5');
   snow.addColorStop(0.45, '#c9d8ec');
   snow.addColorStop(1, '#aec2dc');
   c.fillStyle = snow;
   c.fillRect(0, top, w, bottom - top);
+  // Bright groomed centerline and soft cross-slope light distinguish the racing line.
+  const sheen = c.createLinearGradient(0, top, 0, bottom);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.02)');
+  sheen.addColorStop(0.5, 'rgba(255,255,255,0.22)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0.02)');
+  c.fillStyle = sheen; c.fillRect(0, top, w, corridorH);
 
   // Shaded piste edges — the bowl the course runs through.
   const edgeGrad = c.createLinearGradient(0, top, 0, top + corridorH * 0.16);
@@ -214,6 +250,15 @@ function draw(c, state, view) {
     air: 'ski',
     prop: 'ski',
   });
+  const nextGate = state.gates.find((g) => g.status === 'pending');
+  if (nextGate) {
+    const ready = inGateWindow(state.lane, nextGate.side);
+    pill(c, `${ready ? 'HOLD' : 'CARVE'} ${nextGate.side < 0 ? '← LEFT' : 'RIGHT →'}`, runnerX, y - scale * 0.78, {
+      fill: ready ? PALETTE.good : PALETTE.accent,
+      ink: '#101827',
+      size: 12,
+    });
+  }
 
   // Spindrift off the edges at speed.
   if (!view.reduced) {
@@ -245,9 +290,12 @@ function draw(c, state, view) {
 }
 
 function hud(state) {
+  const next = state.gates.find((g) => g.status === 'pending');
+  const ready = next && inGateWindow(state.lane, next.side);
   return {
     primary: state.t.toFixed(2),
     secondary: `${state.clean}/${state.gates.length}`,
+    guidance: next ? `${ready ? 'HOLD' : 'CARVE'} ${next.side < 0 ? 'LEFT' : 'RIGHT'}` : 'FINISH',
     hot: state.missed === 0,
     pips: state.gates.map((g) => g.status),
   };

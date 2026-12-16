@@ -87,8 +87,9 @@ function step(state, dt) {
     // A press only pays if it lands on the beat; a flurry of taps breaks the
     // rhythm instead of gaming it.
     const toNext = Math.abs(state.t - state.nextBeat);
-    const toPrev = Math.abs(state.t - (state.nextBeat - BEAT));
-    if (Math.min(toNext, toPrev) <= WINDOW) state.pressThisBeat = true;
+    // Only the upcoming beat is eligible. A late press after its boundary
+    // must not be retroactively credited when the tick resolves that beat.
+    if (state.t <= state.nextBeat + 1e-9 && toNext <= WINDOW) state.pressThisBeat = true;
     else state.rhythm = Math.max(0, state.rhythm * 0.93);
   }
 

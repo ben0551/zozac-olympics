@@ -5,16 +5,15 @@ each, **five of them playable today**:
 
 | Event | Season | You do | Rounds |
 |---|---|---|---|
-| 110 m Hurdles | Summer | Jump ten hurdles in rhythm | 8 |
-| 100 m Dash | Summer | React to the gun, hold the stride beat | 6 |
-| Javelin | Summer | Hold to wind up, release at full power | 5 |
-| Downhill Slalom | Winter | Carve through every gate | 6 |
-| Ski Jump | Winter | Take off at the lip, hold your skis flat | 5 |
+| 110 m Hurdles | Summer | Jump ten hurdles in rhythm | 3 |
+| 100 m Dash | Summer | React to the gun, hold the stride beat | 3 |
+| Javelin | Summer | Hold to wind up, release at full power | 3 |
+| Downhill Slalom | Winter | Carve through every gate | 3 |
+| Ski Jump | Winter | Take off at the lip, hold your skis flat | 3 |
 
 The other fifteen are listed, disabled and labelled **Soon**.
 
-Static site, no build step, no dependencies, no network calls. The whole thing
-is one HTML file, one stylesheet and fourteen ES modules.
+Static client, with a small Python standard-library scoreboard API. Gameplay works offline; only the global board and sharing results use the network.
 
 **Play it:** <https://ben0551.github.io/zozac-olympics/>
 
@@ -24,14 +23,19 @@ Any static file server works — the JavaScript is served as ES modules, so
 opening `index.html` from `file://` will not load.
 
 ```bash
-npm start                 # python3 -m http.server 8000
-# then open http://127.0.0.1:8000
+npm start                 # static files only; scoreboard reports offline
+# For browser integration testing, use two terminals:
+SCOREBOARD_DB=./scores.sqlite3 PORT=8787 python3 server/app.py
+python3 server/dev_server.py # opens http://localhost:8000 and proxies /olympics-api/
 ```
+
+The local SQLite test file is untracked and should not be committed. The dev proxy deliberately mirrors production's nginx path mapping.
 
 ## Test
 
 ```bash
 npm test        # node --test tests/  — no dependencies
+npm run test:scoreboard # SQLite API integration tests
 npm run balance # headless calibration across five modelled players
 ```
 
@@ -140,12 +144,10 @@ Evergreen Chrome, Edge, Firefox and Safari 16+. Uses ES modules, `aspect-ratio`,
 
 ## Deliberately not built
 
-- **A leaderboard API.** The board on the hub is a hard-coded sample field and
-  says so on screen. It reads and writes nothing.
+- **Verified competition.** There are no accounts or anti-cheat. The global scoreboard accepts untrusted submissions; nicknames and scores are player controlled. Do not use scores for prizes or adjudication.
 - **The other fifteen events.** Listed, disabled, labelled.
-- **Any account, analytics or telemetry.** Nothing leaves the device.
+- **Accounts, analytics or telemetry.** Nickname and best-score submissions leave the device for the shared board; no other personal data is sent.
 
 ## Deployment
 
-GitHub Pages, served from the repository root on `main`. No build, no publish
-step — a push is a deploy. See `docs/decisions.md`.
+The static app calls `/olympics-api/` on the same host. The API is not part of GitHub Pages: deploy `server/app.py` on the Oracle VM and configure nginx to proxy the isolated path, with IP-based rate limiting. See [`deploy/README.md`](deploy/README.md) for service, CORS, proxy, timeout, body-size and SQLite persistence setup. No deployment or service reload is performed by these instructions.

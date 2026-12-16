@@ -232,7 +232,13 @@ function draw(c, state, view) {
     skierY = lipY - 104 + k * 104;
   } else {
     const p = clamp(state.flightT / FLIGHT_TIME, 0, 1);
-    const landX = lipX + (state.distance || 0) * scaleX;
+    // Animate against a live projected landing distance. `distance` is only
+    // committed at touchdown for scoring, so using it mid-flight pinned the
+    // skier to the lip for the entire jump.
+    const styleNow = clamp(state.styleTime / FLIGHT_TIME, 0, 1);
+    const projectedDistance = state.distance ||
+      (70 + 52 * state.quality + 26 * styleNow) * (Math.abs(state.pitch) < 0.6 ? 1 : 0.6);
+    const landX = lipX + projectedDistance * scaleX;
     skierX = lipX + (landX - lipX) * p;
     const groundAt = slope(skierX);
     skierY = lipY + (groundAt - lipY) * p - Math.sin(p * Math.PI) * h * 0.2;

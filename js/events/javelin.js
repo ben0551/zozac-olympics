@@ -115,6 +115,22 @@ function draw(c, state, view) {
   sky.addColorStop(1, '#22405f');
   c.fillStyle = sky;
   c.fillRect(0, 0, w, groundY);
+  // Sunset halo and layered mountain silhouettes establish an outdoor arena.
+  const halo = c.createRadialGradient(w * 0.78, groundY * 0.36, 2, w * 0.78, groundY * 0.36, w * 0.48);
+  halo.addColorStop(0, 'rgba(255,188,112,0.28)');
+  halo.addColorStop(1, 'rgba(255,188,112,0)');
+  c.fillStyle = halo;
+  c.fillRect(0, 0, w, groundY);
+  for (let ridge = 0; ridge < 2; ridge += 1) {
+    c.fillStyle = ridge ? 'rgba(8,22,31,0.7)' : 'rgba(24,47,57,0.55)';
+    c.beginPath(); c.moveTo(0, groundY * (0.64 + ridge * 0.06));
+    for (let i = 0; i <= 9; i += 1) {
+      const x = i * w / 9;
+      const peak = groundY * (0.42 + ((i * 37 % 7) / 35) + ridge * 0.08);
+      c.lineTo(x, peak); c.lineTo(x + w / 18, groundY * (0.66 + ridge * 0.06));
+    }
+    c.lineTo(w, groundY); c.lineTo(0, groundY); c.closePath(); c.fill();
+  }
   // Distant stand across the back of the infield, with a lit roofline.
   const standH = h * 0.22;
   const stand = c.createLinearGradient(0, groundY - standH, 0, groundY);
@@ -136,6 +152,13 @@ function draw(c, state, view) {
   grass.addColorStop(1, '#0f2419');
   c.fillStyle = grass;
   c.fillRect(0, groundY, w, h - groundY);
+  // Curved field sector arcs give the landing area a clear measurement scale.
+  c.save();
+  c.strokeStyle = 'rgba(217,241,201,0.16)'; c.lineWidth = 1.5;
+  for (let r = w * 0.16; r < w * 1.2; r += w * 0.16) {
+    c.beginPath(); c.ellipse(foulX, groundY + h * 0.44, r, h * 0.58, 0, -Math.PI / 2, Math.PI / 2); c.stroke();
+  }
+  c.restore();
   c.strokeStyle = 'rgba(226,238,255,0.5)';
   c.lineWidth = 1.5;
   c.beginPath();
@@ -180,12 +203,15 @@ function draw(c, state, view) {
     const p = clamp(state.flyT / 1.35, 0, 1);
     const x = foulX + state.distance * scale * p;
     const y = groundY - Math.sin(p * Math.PI) * h * 0.42 - h * 0.15;
-    c.strokeStyle = '#e6ecf8';
-    c.lineWidth = 3;
+    c.save();
+    c.shadowColor = '#fff2c2'; c.shadowBlur = 12;
+    c.strokeStyle = '#fff4d1';
+    c.lineWidth = 4;
     c.beginPath();
     c.moveTo(x - 22, y + 16);
     c.lineTo(x + 12, y - 10);
     c.stroke();
+    c.restore();
   }
 
   // Power meter
@@ -216,7 +242,14 @@ function draw(c, state, view) {
 function hud(state) {
   return {
     primary: state.phase === 'charge' ? '—' : `${state.distance.toFixed(1)} m`,
-    secondary: `${Math.round(clamp(state.charge, 0, 1) * 100)}%`,
+    secondary: state.phase !== 'charge'
+      ? 'THROW'
+      : state.charge < 0.9
+        ? `BUILD ${Math.round(state.charge * 100)}%`
+        : state.charge <= 1.03
+          ? 'RELEASE!'
+          : `OVER ${Math.round(state.charge * 100)}%`,
+
     hot: state.charge > 0.9 && state.charge <= 1.05,
     pips: [],
   };

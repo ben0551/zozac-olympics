@@ -1359,3 +1359,88 @@ html.reduce-motion *::after {
     display: none;
   }
 }
+
+/* Arcade polish: confident surfaces, clear progression and comfortable touch. */
+:root {
+  --line: rgba(197, 218, 255, .16);
+  --line-strong: rgba(197, 218, 255, .30);
+  --surface: rgba(18, 28, 53, .82);
+  --surface-2: rgba(32, 47, 78, .88);
+  --radius: 22px;
+  --shadow: 0 22px 60px -28px rgba(0,0,0,.88);
+}
+#app { max-width: 1120px; }
+.screen.is-active { animation: screen-in 280ms cubic-bezier(.2,.8,.2,1) both; }
+.welcome-card, .brief, .result, .panel { backdrop-filter: blur(14px); }
+.welcome-card {
+  position: relative; overflow: hidden;
+  border-color: rgba(255,183,3,.32);
+  background: linear-gradient(145deg, rgba(42,52,79,.92), rgba(13,19,39,.92));
+}
+.welcome-card::before {
+  content: "★  •  ★  •  ★"; display: inline-block; margin-bottom: 22px; padding: 8px 13px;
+  color: #171207; font-weight: 900; letter-spacing: .2em;
+  background: linear-gradient(90deg,var(--gold),var(--sun)); border-radius: 999px;
+}
+.lede { font-size: 1.12rem; }
+.hub-head { align-items: center; border-bottom-color: rgba(255,183,3,.28); }
+.hub-head__meta { font-size: .92rem; }
+.season-tabs { box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.tab { min-height: 50px; }
+.panel { box-shadow: 0 16px 36px -28px #000; }
+.panel__title, .brief__card h3 { color: var(--sun); }
+.event-card { min-height: 76px; background: linear-gradient(110deg,rgba(255,255,255,.065),rgba(255,255,255,.02)); border-color: rgba(255,255,255,.055); }
+.event-card[data-playable='true']:hover { transform: translateY(-2px); border-color: rgba(255,183,3,.48); }
+.event-card__icon { width: 42px; height: 42px; font-size: 1.15rem; border-radius: 13px; }
+.event-card__name { font-size: 1rem; }
+.chip { min-height: 28px; display: inline-flex; align-items: center; }
+.btn--primary { box-shadow: 0 7px 0 #a84d00, 0 12px 24px -14px rgba(251,133,0,.7); }
+.btn--primary:active { transform: translateY(3px) scale(.99); box-shadow: 0 3px 0 #a84d00; }
+.brief { border-color: rgba(255,183,3,.25); }
+.brief__card { background: rgba(3,8,20,.42); }
+.steps li { padding-top: 1px; padding-bottom: 3px; }
+.result { border-color: rgba(255,183,3,.28); }
+.result__score, .result__time { text-shadow: 0 4px 26px rgba(255,183,3,.18); }
+.race-hud { position: sticky; top: max(6px, env(safe-area-inset-top)); z-index: 4; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+.stage { border-color: rgba(110,198,255,.24); }
+.btn--jump, .btn--steer { min-height: 84px; box-shadow: 0 7px 0 #a84d00, 0 14px 32px -18px rgba(251,133,0,.9); }
+.btn--jump:active, .btn--steer:active { transform: translateY(3px) scale(.99); box-shadow: 0 3px 0 #a84d00; }
+.race-hint { min-height: 1.2em; color: var(--ink-dim); }
+:where(button, input, a, [tabindex]):focus-visible { outline: 3px solid var(--ice); outline-offset: 3px; }
+@media (min-width: 900px) {
+  .hub-grid { gap: 20px; }
+  .event-list { grid-template-columns: 1fr; }
+  .panel { padding: 22px; }
+  .brief__grid { gap: 18px; }
+}
+@media (max-width: 719px) {
+  #app { padding: max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom)); }
+  .welcome-card { margin-top: clamp(12px,4vh,36px); padding: 24px 20px; }
+  .hub-head { gap: 8px; padding-bottom: 14px; }
+  .hub-head__name { font-size: clamp(1.35rem,7vw,1.8rem); }
+  .medal-tally { gap: 5px; }
+  .tally { min-width: 42px; padding: 6px; }
+  .season-tabs { margin: 12px 0; }
+  .panel { padding: 14px; }
+  .event-card { min-height: 72px; gap: 9px; padding: 9px; }
+  .hub-foot { align-items: flex-start; }
+  .hub-foot__actions { width: 100%; justify-content: space-between; }
+  .screen--race.is-active { height: calc(100dvh - max(24px,env(safe-area-inset-top)) - env(safe-area-inset-bottom)); gap: 8px; }
+  .screen--race .stage { max-height: min(46vh, 370px); }
+  .hurdle-track--big { margin-top: 0; padding: 4px 2px; }
+  .hurdle-track--big .hurdle-pip { height: 22px; }
+  .btn--jump, .btn--steer { min-height: clamp(68px, 10vh, 82px); }
+  .race-hud { padding: 8px 10px; }
+  .brief { padding: 20px 16px; }
+  .brief__grid { gap: 10px; }
+  .brief__card { padding: 14px; }
+  .result { margin-top: 10px; }
+}
+@media (max-width: 380px) {
+  .event-card__blurb { font-size: .72rem; }
+  .panel__head { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .race-hud__round { max-width: 110px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-card[data-playable='true']:hover { transform: none; }
+}

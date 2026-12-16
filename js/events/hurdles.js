@@ -442,7 +442,7 @@ export default {
   name: '110 m Hurdles',
   seasonId: 'summer',
   icon: '▮',
-  blurb: 'Eight races, ten hurdles, one rhythm.',
+  blurb: 'Three rounds, ten hurdles, one rhythm.',
   input: 'press',
   controlHint: 'Space or tap — jump',
   buttonLabel: 'JUMP',
