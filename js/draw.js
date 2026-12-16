@@ -7,12 +7,12 @@
 // Everything static is rendered once into an offscreen canvas and blitted, so a
 // crowd of thousands costs one drawImage per frame instead of thousands of arcs.
 
-import { athlete as drawAthlete } from './athlete.js';
+import { athlete as drawAthlete } from './athlete.js?v=0.4.0';
 
 export const PALETTE = {
-  sky: ['#050915', '#0b1636', '#183259', '#2a4a7a'],
-  track: ['#2a3f6e', '#141f3c'],
-  infield: ['#1c3a2c', '#122a20'],
+  sky: ['#42c9ff', '#78dcff', '#b5efff', '#fff1c7'],
+  track: ['#ff5b72', '#d72d62'],
+  infield: ['#57cf72', '#258d5a'],
   accent: '#ffb703',
   accentDeep: '#fb8500',
   good: '#5ee0a0',
@@ -61,23 +61,29 @@ function drawSky(c, w, h, groundY) {
   c.fillStyle = sky;
   c.fillRect(0, 0, w, groundY);
 
-  // Low sun behind the far stand: a warm horizon, the thing the eye reads as evening.
-  const sunY = groundY * 0.82;
-  const glow = c.createRadialGradient(w * 0.72, sunY, 0, w * 0.72, sunY, w * 0.5);
-  glow.addColorStop(0, 'rgba(255, 176, 92, 0.34)');
-  glow.addColorStop(0.35, 'rgba(255, 140, 80, 0.13)');
-  glow.addColorStop(1, 'rgba(255, 140, 80, 0)');
+  // Big sunny-day glow and soft cloud puffs establish a playful outdoor venue.
+  const sunY = groundY * 0.22;
+  const sunX = w * 0.78;
+  const glow = c.createRadialGradient(sunX, sunY, 0, sunX, sunY, w * 0.28);
+  glow.addColorStop(0, 'rgba(255,255,218,0.7)');
+  glow.addColorStop(1, 'rgba(255,255,218,0)');
   c.fillStyle = glow;
-  c.fillRect(0, 0, w, groundY);
+  c.fillRect(sunX - w * 0.28, sunY - w * 0.28, w * 0.56, w * 0.56);
+  c.fillStyle = '#fff6bd';
+  c.beginPath(); c.arc(sunX, sunY, Math.max(15, h * 0.055), 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.52)';
+  for (const [cx, cy, r] of [[0.18,0.23,0.035],[0.43,0.13,0.025],[0.61,0.32,0.03]]) {
+    c.beginPath();
+    c.arc(w*cx, groundY*cy, h*r, Math.PI, 0);
+    c.arc(w*cx+h*r*0.8, groundY*cy, h*r*0.72, Math.PI, 0);
+    c.lineTo(w*cx+h*r*1.8, groundY*cy+h*r*0.35);
+    c.lineTo(w*cx-h*r*0.2, groundY*cy+h*r*0.35);
+    c.closePath(); c.fill();
+  }
 
-  c.fillStyle = 'rgba(255, 208, 140, 0.55)';
-  c.beginPath();
-  c.arc(w * 0.72, sunY, Math.max(10, h * 0.045), 0, Math.PI * 2);
-  c.fill();
-
-  // Stars, fixed seed so they never twinkle-flicker between frames.
+  // A few tiny sparkle accents, fixed seed so they never flicker.
   c.fillStyle = 'rgba(255,255,255,0.5)';
-  for (let i = 0; i < 46; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     const k = Math.sin(i * 127.1) * 43758.5453;
     const fx = (k - Math.floor(k)) * w;
     const k2 = Math.sin(i * 311.7) * 24634.6345;
@@ -240,9 +246,9 @@ function drawTrack(c, w, h, groundY, camX, ppm, surface) {
 
   // Running track: dark tarmac lane receding to the camera with a bright kerb.
   const g = c.createLinearGradient(0, groundY, 0, h);
-  g.addColorStop(0, '#31497c');
-  g.addColorStop(0.12, '#263c68');
-  g.addColorStop(1, '#111a33');
+  g.addColorStop(0, '#ff9cbd');
+  g.addColorStop(0.12, '#fb668f');
+  g.addColorStop(1, '#c92e68');
   c.fillStyle = g;
   c.fillRect(0, groundY, w, bandH);
 

@@ -2,7 +2,7 @@
 //
 // Run automatically, jump the ten hurdles, keep the rhythm. One button.
 
-import { finishLine, shadow, athlete } from '../draw.js';
+import { finishLine, shadow, athlete } from '../draw.js?v=0.4.0';
 import { dust, spark, shards, ring, pop, addShake, flash, confetti } from '../fx.js';
 import {
   advance,

@@ -958,6 +958,7 @@ kbd {
   position: relative;
   flex: 0 1 auto;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   width: 100%;
   aspect-ratio: 4 / 3;
   max-height: 52vh;
@@ -1453,4 +1454,66 @@ html.reduce-motion *::after {
 }
 @media (prefers-reduced-motion: reduce) {
   .event-card[data-playable='true']:hover { transform: none; }
+}
+
+/* A bright, celebratory finish across the lobby and event screens. */
+:root {
+  --sun: #ffd34f;
+  --sun-deep: #ff9f1c;
+  --ice: #72e1e8;
+  --night: #080d1b;
+}
+body {
+  background:
+    radial-gradient(ellipse at 12% 8%, rgba(255, 159, 28, .15), transparent 32rem),
+    radial-gradient(ellipse at 92% 24%, rgba(60, 176, 218, .13), transparent 34rem),
+    linear-gradient(155deg, #111a34 0%, #080d1b 70%);
+}
+.welcome-card {
+  border-radius: 30px;
+  background: linear-gradient(145deg, rgba(35, 49, 79, .97), rgba(12, 19, 39, .96));
+  box-shadow: 0 26px 70px -34px rgba(0, 0, 0, .92), inset 0 1px rgba(255,255,255,.09);
+}
+.welcome-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 22px;
+  padding: 8px 13px;
+  border: 1px solid rgba(255, 211, 79, .45);
+  border-radius: 999px;
+  color: #ffe8a1;
+  background: rgba(255, 211, 79, .10);
+  font-size: .68rem;
+  font-weight: 900;
+  letter-spacing: .16em;
+}
+.welcome-ribbon span { font-size: .9rem; }
+.wordmark__zozac { filter: drop-shadow(0 6px 20px rgba(255,159,28,.2)); }
+.panel, .brief, .result { box-shadow: 0 18px 42px -32px rgba(0,0,0,.9), inset 0 1px rgba(255,255,255,.045); }
+.panel--events { border-top: 2px solid rgba(255, 211, 79, .72); }
+.panel--board { border-top: 2px solid rgba(114, 225, 232, .58); }
+.event-card { position: relative; overflow: hidden; }
+.event-card[data-playable='true']::after {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+  background: linear-gradient(var(--sun), var(--sun-deep)); opacity: .72;
+}
+.event-card__icon { color: #ffe08a; background: linear-gradient(145deg, rgba(255,211,79,.2), rgba(255,159,28,.09)); }
+.tab[aria-selected='true'] { box-shadow: inset 0 1px rgba(255,255,255,.4), 0 4px 12px rgba(255,159,28,.2); }
+.brief__title { text-wrap: balance; }
+.brief__card { border-color: rgba(114,225,232,.16); }
+.stage { background: radial-gradient(ellipse at 50% 0%, #172540, #060a14 75%); }
+.race-hud { border-color: rgba(114,225,232,.28); }
+.result { background: linear-gradient(145deg, rgba(31,43,70,.95), rgba(12,18,37,.97)); }
+.result__headline { text-wrap: balance; }
+@media (max-width: 719px) {
+  .welcome-ribbon { margin-bottom: 18px; font-size: .62rem; letter-spacing: .12em; }
+  .welcome-card { border-radius: 24px; }
+  .event-card[data-playable='true']:hover { transform: none; }
+}
+@media (max-width: 380px) {
+  .welcome-ribbon { padding: 7px 10px; gap: 6px; }
 }

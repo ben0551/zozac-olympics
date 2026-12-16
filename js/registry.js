@@ -4,11 +4,11 @@
 // listed with `playable: false` so the roster shows the shape of the games
 // without pretending to work.
 
-import hurdles from './events/hurdles.js';
-import dash from './events/dash.js';
-import javelin from './events/javelin.js';
-import skijump from './events/skijump.js';
-import slalom from './events/slalom.js';
+import hurdles from './events/hurdles.js?v=0.4.0';
+import dash from './events/dash.js?v=0.4.0';
+import javelin from './events/javelin.js?v=0.4.0';
+import skijump from './events/skijump.js?v=0.4.0';
+import slalom from './events/slalom.js?v=0.4.0';
 
 const PLAYABLE = [hurdles, dash, javelin, skijump, slalom];
 const BY_ID = new Map(PLAYABLE.map((e) => [e.id, e]));

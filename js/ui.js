@@ -12,10 +12,10 @@ import {
   EVENT_IDS,
   ROSTER_COUNT,
   PLAYABLE_COUNT,
-} from './registry.js';
+} from './registry.js?v=0.4.0';
 import * as store from './storage.js';
 import { leaderboard, submitBest } from './scoreboard.js';
-import { stadium, finishFrame, speedLines } from './draw.js';
+import { stadium, finishFrame, speedLines } from './draw.js?v=0.4.0';
 import { createFx, resetFx, updateFx, drawParticles, drawGhosts, drawFlash, shakeOffset } from './fx.js';
 
 // ---------------------------------------------------------------------------

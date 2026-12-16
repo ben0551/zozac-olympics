@@ -13,7 +13,7 @@ import {
   medalFor,
   NO_MEDAL,
 } from '../core.js';
-import { stadium, groundLines, metreMarks, athlete, shadow, pill, meter, PALETTE } from '../draw.js';
+import { stadium, groundLines, metreMarks, athlete, shadow, pill, meter, PALETTE } from '../draw.js?v=0.4.0';
 
 const CHARGE_TIME = 1.05; // seconds of hold to reach full power
 const MAX_DISTANCE = 88;

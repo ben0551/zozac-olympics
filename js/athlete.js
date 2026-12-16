@@ -358,8 +358,25 @@ function drawTorso(c, shX, shY, hipX, hipY, lean, m, colour, shorts) {
   c.fill();
   c.restore();
 
+  // Bold team-color panels and a sunburst badge make the runner read as a
+  // cheerful little champion, even when the sprite is small and moving fast.
+  c.save();
+  c.clip();
+  c.fillStyle = 'rgba(255,255,255,0.22)';
+  c.beginPath();
+  c.moveTo(shX - m(0.2), shY + m(0.05));
+  c.lineTo(shX - m(0.11), shY + m(0.02));
+  c.lineTo(hipX - m(0.02), hipY + m(0.05));
+  c.lineTo(hipX - m(0.12), hipY + m(0.05));
+  c.closePath(); c.fill();
+  c.fillStyle = '#fff2a8';
+  c.beginPath(); c.arc(shX + m(0.12), shY + m(0.12), m(0.045), 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#ef5b78';
+  c.beginPath(); c.arc(shX + m(0.12), shY + m(0.12), m(0.022), 0, Math.PI * 2); c.fill();
+  c.restore();
+
   // Kit stripe down the side, and a soft rim on the shoulder.
-  c.strokeStyle = 'rgba(255,255,255,0.5)';
+  c.strokeStyle = 'rgba(255,255,255,0.82)';
   c.lineWidth = Math.max(1, m(0.018));
   c.beginPath();
   c.moveTo(shX + m(0.13), shY + m(0.03));

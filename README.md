@@ -18,10 +18,10 @@ Static client, with a small Python standard-library scoreboard API. Gameplay wor
 **Play it:** <https://ben0551.github.io/zozac-olympics/>
 
 The version displayed at the bottom of the page identifies the released HTML.
-For each user-visible release, bump it in `package.json`, the visible label,
-and the CSS and entry-script query strings in `index.html` before publishing.
-A new HTML version alone does not prove the browser has refreshed every cached
-JavaScript module.
+For each user-visible release, bump `package.json`, the visible label, and the
+CSS and entry-script query strings in `index.html`. Also bump import query
+strings along the path to every changed JavaScript module: entry-script query
+strings do not automatically invalidate imported modules.
 
 ## Run it locally
 

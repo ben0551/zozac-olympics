@@ -12,7 +12,7 @@ import {
   medalFor,
   NO_MEDAL,
 } from '../core.js';
-import { pill, PALETTE, shadow, athlete } from '../draw.js';
+import { pill, PALETTE } from '../draw.js?v=0.4.0';
 import { dust } from '../fx.js';
 
 const COURSE = 320; // metres of piste
@@ -128,15 +128,16 @@ function score(state) {
 }
 
 function draw(c, state, view) {
-  const { w, h, runnerX, ppm, fx } = view;
+  const { w, h, fx } = view;
 
-  // Corridor: keep the piste roughly as wide as it is deep so the carve reads
-  // the same on a phone as on a desktop.
-  const corridorH = Math.min(h * 0.88, Math.max(h * 0.5, w * 0.8));
-  const top = (h - corridorH) / 2;
-  const bottom = top + corridorH;
-  const mid = (top + bottom) / 2;
-  const half = corridorH / 2;
+  // Use the canvas' vertical axis as the downhill, including short landscape canvases.
+  const top = h * 0.025;
+  const bottom = h * 0.98;
+  const runnerY = h * 0.77;
+  const half = Math.min(w * 0.43, Math.max(w * 0.31, h * 0.78));
+  const left = w / 2 - half;
+  const right = w / 2 + half;
+  const coursePpm = (runnerY - top) / 30;
 
   // --- snowfield ----------------------------------------------------------
   const sky = c.createLinearGradient(0, 0, 0, h);
@@ -145,115 +146,91 @@ function draw(c, state, view) {
   c.fillStyle = sky;
   c.fillRect(0, 0, w, h);
 
-  // Dark spruce walls frame the piste; staggered peaks create a clear alpine horizon.
-  for (let bank = 0; bank < 2; bank += 1) {
-    c.fillStyle = bank ? 'rgba(7,18,31,0.94)' : 'rgba(21,39,58,0.78)';
-    c.beginPath();
-    const edgeY = bank ? top + corridorH * 0.13 : top - corridorH * 0.02;
-    c.moveTo(0, edgeY);
-    for (let i = 0; i < 30; i += 1) {
-      const x = i * w / 30;
-      const high = edgeY + (bank ? 22 : -14) - ((i * 31 % 17) * (bank ? 2.2 : 2.8));
-      c.lineTo(x + w / 60, high); c.lineTo(x + w / 30, edgeY);
+  // Snow-laden firs line both sides of the downhill, not its horizon.
+  c.fillStyle = '#102039'; c.fillRect(0, 0, w, h);
+  for (let side = 0; side < 2; side += 1) {
+    const edge = side ? right : left;
+    for (let i = 0; i < 14; i += 1) {
+      const y = top + i * (bottom - top) / 13;
+      const size = Math.max(9, Math.min(23, h * 0.07)) * (0.72 + (i % 3) * 0.12);
+      const x = edge + (side ? 1 : -1) * (size * 0.62);
+      c.fillStyle = i % 2 ? '#19384d' : '#244b60';
+      c.beginPath(); c.moveTo(x-size*.55,y+size*.45); c.lineTo(x,y-size*.65); c.lineTo(x+size*.55,y+size*.45); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(225,244,255,.58)'; c.beginPath(); c.moveTo(x-size*.28,y+size*.05); c.lineTo(x,y-size*.65); c.lineTo(x+size*.1,y+size*.08); c.closePath(); c.fill();
     }
-    c.lineTo(w, h); c.lineTo(0, h); c.closePath(); c.fill();
   }
 
   const snow = c.createLinearGradient(0, top, 0, bottom);
-  snow.addColorStop(0, '#dbe6f5');
-  snow.addColorStop(0.45, '#c9d8ec');
-  snow.addColorStop(1, '#aec2dc');
+  snow.addColorStop(0, '#eaf5ff');
+  snow.addColorStop(0.5, '#c9e1f5');
+  snow.addColorStop(1, '#a9c9e4');
   c.fillStyle = snow;
-  c.fillRect(0, top, w, bottom - top);
-  // Bright groomed centerline and soft cross-slope light distinguish the racing line.
-  const sheen = c.createLinearGradient(0, top, 0, bottom);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.02)');
-  sheen.addColorStop(0.5, 'rgba(255,255,255,0.22)');
-  sheen.addColorStop(1, 'rgba(255,255,255,0.02)');
-  c.fillStyle = sheen; c.fillRect(0, top, w, corridorH);
-
-  // Shaded piste edges — the bowl the course runs through.
-  const edgeGrad = c.createLinearGradient(0, top, 0, top + corridorH * 0.16);
-  edgeGrad.addColorStop(0, 'rgba(28,44,72,0.9)');
-  edgeGrad.addColorStop(1, 'rgba(28,44,72,0)');
-  c.fillStyle = edgeGrad;
-  c.fillRect(0, top, w, corridorH * 0.16);
-  const edgeGrad2 = c.createLinearGradient(0, bottom - corridorH * 0.16, 0, bottom);
-  edgeGrad2.addColorStop(0, 'rgba(28,44,72,0)');
-  edgeGrad2.addColorStop(1, 'rgba(28,44,72,0.9)');
-  c.fillStyle = edgeGrad2;
-  c.fillRect(0, bottom - corridorH * 0.16, w, corridorH * 0.16);
-
-  const camX = Math.max(0, state.x - runnerX / ppm);
-
-  // Corduroy, moving with the course.
-  c.strokeStyle = 'rgba(120,148,182,0.28)';
-  c.lineWidth = 1;
-  const first = Math.floor(camX / 3) * 3;
-  for (let m = first; m < camX + w / ppm + 3; m += 3) {
-    const x = (m - camX) * ppm;
-    c.beginPath();
-    c.moveTo(x, top);
-    c.lineTo(x, bottom);
-    c.stroke();
+  c.beginPath(); c.roundRect(left, top, right - left, bottom - top, 26); c.fill();
+  c.save(); c.beginPath(); c.roundRect(left, top, right - left, bottom - top, 26); c.clip();
+  const sheen = c.createLinearGradient(left, 0, right, 0);
+  sheen.addColorStop(0, 'rgba(52,93,128,.15)'); sheen.addColorStop(.5, 'rgba(255,255,255,.23)'); sheen.addColorStop(1, 'rgba(52,93,128,.15)');
+  c.fillStyle = sheen; c.fillRect(left, top, right-left, bottom-top);
+  // Grooming marks stream toward the skier as the course advances.
+  c.strokeStyle = 'rgba(105,145,177,.22)'; c.lineWidth = 1;
+  const phase = (state.x * coursePpm) % Math.max(12, h * 0.12);
+  for (let y = top - 34 + phase; y < bottom; y += 34) {
+    c.beginPath(); c.moveTo(left, y); c.lineTo(right, y); c.stroke();
   }
+  c.restore();
+  c.strokeStyle = 'rgba(255,255,255,.65)'; c.lineWidth = 4;
+  c.beginPath(); c.moveTo(left, top + 20); c.lineTo(left, bottom - 20); c.moveTo(right, top + 20); c.lineTo(right, bottom - 20); c.stroke();
 
   // --- gates --------------------------------------------------------------
   for (const g of state.gates) {
-    const x = (g.d - camX) * ppm;
-    if (x < -90 || x > w + 90) continue;
-    const openY = mid + g.side * half * 0.55;
-    const openH = half * 0.34;
+    const y = runnerY - (g.d - state.x) * coursePpm;
+    if (y < top - 40 || y > bottom + 40) continue;
+    const centreX = w / 2 + g.side * half * 0.55;
+    const openingHalf = half * 0.34;
 
     const panel =
       g.status === 'clean' ? '#4ecb8d' : g.status === 'missed' ? '#e2564f' : g.side > 0 ? '#e2564f' : '#3d7be0';
     const shade = g.status === 'clean' ? '#2f9c69' : g.status === 'missed' ? '#a83a34' : g.side > 0 ? '#b03a34' : '#2b5cae';
 
-    // Two barrier panels with the gate gap between them.
-    const drawPanel = (y0, y1) => {
-      if (y1 - y0 < 4) return;
-      c.fillStyle = 'rgba(20,32,56,0.25)';
-      c.fillRect(x - 9, y0 + 4, 18, y1 - y0);
-      c.fillStyle = panel;
-      c.fillRect(x - 7, y0, 14, y1 - y0);
-      c.fillStyle = shade;
-      c.fillRect(x - 7, y0, 5, y1 - y0);
-    };
-    drawPanel(top + corridorH * 0.1, openY - openH);
-    drawPanel(openY + openH, bottom - corridorH * 0.1);
-
-    // Poles either side of the gap.
-    c.fillStyle = '#f4f8ff';
-    c.fillRect(x - 3, openY - openH - 4, 6, 8);
-    c.fillRect(x - 3, openY + openH - 4, 6, 8);
-
-    if (g.status === 'pending') {
-      c.fillStyle = 'rgba(94,224,160,0.18)';
-      c.fillRect(x - 7, openY - openH, 14, openH * 2);
-    }
+    // Gate bar runs across the slope; the opening is on the required side.
+    const gateTop = y - 9, gateBottom = y + 9;
+    const gapLeft = centreX - openingHalf, gapRight = centreX + openingHalf;
+    c.fillStyle = 'rgba(17,35,58,.24)'; c.fillRect(left + 8, gateTop + 5, right-left-16, 18);
+    c.fillStyle = panel; c.fillRect(left + 8, gateTop, Math.max(0, gapLeft-left-8), 14); c.fillRect(gapRight, gateTop, Math.max(0, right-gapRight-8), 14);
+    c.fillStyle = shade; c.fillRect(left + 8, gateTop, Math.max(0, gapLeft-left-8), 4); c.fillRect(gapRight, gateTop, Math.max(0, right-gapRight-8), 4);
+    c.fillStyle = '#fff'; c.fillRect(gapLeft - 3, gateTop - 5, 6, 24); c.fillRect(gapRight - 3, gateTop - 5, 6, 24);
+    if (g.status === 'pending') { c.fillStyle = 'rgba(94,224,160,.18)'; c.fillRect(gapLeft, gateTop, gapRight-gapLeft, 14); }
   }
 
   // --- skier --------------------------------------------------------------
-  const y = mid + state.lane * half * 0.72;
-  const tilt = clamp((state.actions.steer ?? 0) * 0.22, -0.22, 0.22);
-  const scale = Math.max(44, Math.min(half * 0.64, h * 0.36));
-  const speed = clamp(state.v / (state.vMax || 14), 0, 1);
+  const skierX = w / 2 + state.lane * half * SKIER_LANE_SCALE;
+  const y = runnerY;
+  const tilt = clamp((state.actions.steer ?? 0) * 0.16, -0.16, 0.16);
+  const size = Math.max(16, Math.min(h * 0.13, (right - left) * 0.14));
+  const skiLen = size * 1.55;
+  const skiGap = size * 0.42;
 
-  shadow(c, runnerX, y - scale * 0.05, scale * 0.8, 0);
-  athlete(c, runnerX, y, scale, {
-    phase: 0.5,
-    lean: 0.4,
-    tilt: tilt * 0.35,
-    colour: '#6ec6ff',
-    shorts: '#12203c',
-    arms: 'balance',
-    air: 'ski',
-    prop: 'ski',
-  });
+  // Custom overhead racer: twin vertical skis, boots, helmet and poles.
+  c.save(); c.translate(skierX, y); c.rotate(tilt);
+  c.lineCap = 'round';
+  for (const sx of [-skiGap, skiGap]) {
+    c.strokeStyle = 'rgba(25,48,70,.34)'; c.lineWidth = size * .16;
+    c.beginPath(); c.moveTo(sx + 2, -skiLen*.52 + 2); c.lineTo(sx + 2, skiLen*.52 + 2); c.stroke();
+    c.strokeStyle = sx < 0 ? '#18a8d5' : '#176eaa'; c.lineWidth = size * .13;
+    c.beginPath(); c.moveTo(sx, -skiLen*.52); c.lineTo(sx, skiLen*.52); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.88)'; c.lineWidth = size * .035;
+    c.beginPath(); c.moveTo(sx-size*.035, -skiLen*.42); c.lineTo(sx-size*.035, skiLen*.4); c.stroke();
+    c.fillStyle = '#17283c'; c.beginPath(); c.roundRect(sx-size*.18, -size*.12, size*.36, size*.48, size*.1); c.fill();
+  }
+  c.strokeStyle = '#f2fbff'; c.lineWidth = size * .055;
+  for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx*size*.37, -size*.1); c.lineTo(sx*size*.73, size*.48); c.stroke(); }
+  c.fillStyle = '#f0a33c'; c.beginPath(); c.ellipse(0, -size*.38, size*.25, size*.31, 0, 0, Math.PI*2); c.fill();
+  c.fillStyle = '#e9f6ff'; c.beginPath(); c.ellipse(0, -size*.39, size*.19, size*.23, 0, Math.PI, Math.PI*2); c.fill();
+  c.fillStyle = '#15283c'; c.fillRect(-size*.17, -size*.4, size*.34, size*.055);
+  c.restore();
   const nextGate = state.gates.find((g) => g.status === 'pending');
   if (nextGate) {
     const ready = inGateWindow(state.lane, nextGate.side);
-    pill(c, `${ready ? 'HOLD' : 'CARVE'} ${nextGate.side < 0 ? '← LEFT' : 'RIGHT →'}`, runnerX, y - scale * 0.78, {
+    pill(c, `${ready ? 'HOLD' : 'CARVE'} ${nextGate.side < 0 ? '← LEFT' : 'RIGHT →'}`, skierX, y - size * 1.05, {
       fill: ready ? PALETTE.good : PALETTE.accent,
       ink: '#101827',
       size: 12,
@@ -265,12 +242,12 @@ function draw(c, state, view) {
     state._sprayT = (state._sprayT ?? 0) + 0.016;
     if (state._sprayT > 0.05) {
       state._sprayT = 0;
-      dust(fx, runnerX - scale * 0.42, y - scale * 0.02, {
+      dust(fx, skierX, y + size * 0.55, {
         n: 2,
         colour: 'rgba(255,255,255,0.75)',
         speed: 34,
-        size: scale * 0.05,
-        up: -26,
+        size: size * 0.09,
+        up: 26,
       });
     }
   }

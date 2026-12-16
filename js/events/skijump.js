@@ -13,7 +13,7 @@ import {
   medalFor,
   NO_MEDAL,
 } from '../core.js';
-import { stadium, groundLines, metreMarks, athlete, shadow, pill, meter, PALETTE } from '../draw.js';
+import { stadium, groundLines, metreMarks, athlete, shadow, pill, meter, PALETTE } from '../draw.js?v=0.4.0';
 
 const LIP = 26; // metres down the in-run, where the table ends
 const IN_RUN_SPEED = 24; // m/s down the in-run

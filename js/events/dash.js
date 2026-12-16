@@ -14,7 +14,7 @@ import {
   NO_MEDAL,
   mulberry32,
 } from '../core.js';
-import { stadium, groundLines, metreMarks, finishLine, figure, shadow, pill, PALETTE } from '../draw.js';
+import { stadium, groundLines, metreMarks, finishLine, figure, shadow, pill, PALETTE } from '../draw.js?v=0.4.0';
 
 const DISTANCE = 100;
 const V_MAX = 11.4;
