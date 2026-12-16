@@ -20,7 +20,7 @@ const SPEED = 19; // m/s, plus a little build
 const ACCEL = 5;
 const STEER_RATE = 1.85; // lane units per second
 const GATE_PENALTY = 0.9; // seconds added per missed gate
-const ROUND_NAMES = ['Practice run', 'First run', 'Second run', 'Semi-final', 'Championship', 'The final'];
+const ROUND_NAMES = ['First run', 'Second run', 'The final'];
 
 function gateLayout(round) {
   const n = ROUND_NAMES.length;

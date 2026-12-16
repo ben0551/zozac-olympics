@@ -26,7 +26,7 @@ const WINDOW = 0.11; // ± seconds that count as on-beat
 const TIME_REFERENCE = 17;
 const POINTS = { perSecond: 110, reaction: 320, rhythm: 620 };
 
-const ROUND_NAMES = ['Heat 1', 'Heat 2', 'Quarter-final', 'Semi-final', 'Championship', 'The final'];
+const ROUND_NAMES = ['Opening heat', 'Semi-final', 'The final'];
 
 function create({ round, difficulty, seed = 1 }) {
   const rand = mulberry32(seed * 7919 + round * 104729);

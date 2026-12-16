@@ -17,7 +17,7 @@ import { stadium, groundLines, metreMarks, athlete, shadow, pill, meter, PALETTE
 
 const CHARGE_TIME = 1.05; // seconds of hold to reach full power
 const MAX_DISTANCE = 88;
-const ROUND_NAMES = ['Qualifier A', 'Qualifier B', 'Semi-final', 'Championship', 'The final'];
+const ROUND_NAMES = ['Qualifier', 'Semi-final', 'The final'];
 
 function create({ round }) {
   return {

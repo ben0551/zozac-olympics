@@ -3,7 +3,7 @@
 // Run automatically, jump the ten hurdles, keep the rhythm. One button.
 
 import { finishLine, shadow, athlete } from '../draw.js';
-import { dust, spark, shards, ring, pop, addShake, flash, ghost } from '../fx.js';
+import { dust, spark, shards, ring, pop, addShake, flash, ghost, confetti } from '../fx.js';
 import {
   advance,
   consumePress,
@@ -37,12 +37,7 @@ const POINTS = { perSecond: 120, perClean: 80, perCombo: 40 };
 
 export const ROUND_NAMES = [
   'Opening heat',
-  'Second heat',
-  'Quarter-final',
-  'Semi-final A',
-  'Semi-final B',
-  'Consolation',
-  'Championship',
+  'Semi-final',
   'The final',
 ];
 
@@ -154,6 +149,7 @@ function tick(state, h) {
       state.combo += 1;
       state.maxCombo = Math.max(state.maxCombo, state.combo);
       state.v = Math.min(V_MAX, state.v + CLEAN_BOOST);
+      state.cheer = 1;
       if (a) {
         spark(a.fx, a.x, a.ground - state.height * a.visual * 0.8, { n: 9, colour: '255,214,120', speed: 130, size: a.visual * 0.014 });
         ring(a.fx, a.x, a.ground - a.visual * 0.5, { r0: 6, r1: a.visual * 0.55, colour: '255,183,3', life: 0.36, width: 2.5 });
@@ -201,10 +197,21 @@ function tick(state, h) {
     }
   }
 
+  state.cheer = Math.max(0, (state.cheer ?? 0) - h * 1.6);
+
   if (state.x >= DISTANCE) {
     const overshoot = state.x - DISTANCE;
     state.finishTime = Math.max(0, state.t - (state.v > 0 ? overshoot / state.v : 0));
     state.x = DISTANCE;
+    if (!state.finishedAt) {
+      state.finishedAt = state.t;
+      const a = anchor(state);
+      if (a) {
+        confetti(a.fx, a.x + a.visual * 0.25, a.ground - a.visual * 1.1, { n: 34 });
+        flash(a.fx, 0.4, '255,240,200');
+        addShake(a.fx, 0.2);
+      }
+    }
     state.done = true;
   }
 }
@@ -314,8 +321,76 @@ function drawHurdle(c, x, groundY, H, status) {
 function draw(c, state, view) {
   const { w, h, groundY, runnerX, camX, ppm, visual, fx, reduced } = view;
   state.vw = { runnerX, groundY, visual, w };
+  view.cheer = state.cheer ?? 0;
 
   finishLine(c, view, groundY, DISTANCE);
+
+  // The tape itself, and the banner above it.
+  const tapeX = (DISTANCE - camX) * ppm;
+  if (tapeX > -40 && tapeX < w + 40) {
+    const topY = groundY - visual * 2.15;
+    c.save();
+    c.strokeStyle = 'rgba(226,238,255,0.9)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(tapeX - 40, topY);
+    c.lineTo(tapeX - 40, groundY);
+    c.moveTo(tapeX + 40, topY);
+    c.lineTo(tapeX + 40, groundY);
+    c.stroke();
+
+    // Banner
+    c.fillStyle = 'rgba(10,16,34,0.92)';
+    c.beginPath();
+    c.roundRect(tapeX - 62, topY - visual * 0.42, 124, visual * 0.34, 6);
+    c.fill();
+    c.strokeStyle = 'rgba(255,183,3,0.85)';
+    c.lineWidth = 2;
+    c.stroke();
+    c.fillStyle = '#ffd166';
+    c.font = `800 ${Math.round(visual * 0.16)}px ui-sans-serif, system-ui, sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('FINISH', tapeX, topY - visual * 0.25);
+
+    // The tape, still intact until the athlete reaches it.
+    if (!state.finishedAt) {
+      c.strokeStyle = '#ffb703';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(tapeX - 40, groundY - visual * 0.62);
+      c.lineTo(tapeX + 40, groundY - visual * 0.62);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  // Approach cue: make the timing window visible instead of guessed.
+  const next = state.hurdles.find((hu) => hu.status === 'pending');
+  if (next && !state.done) {
+    const eta = (next.d - state.x) / Math.max(0.1, state.v);
+    const hx = (next.d - camX) * ppm;
+    if (eta < 0.9 && hx > runnerX - 10) {
+      const hot = eta < JUMP_DURATION * 0.5;
+      const pulse = 0.5 + 0.5 * Math.sin(state.t * 14);
+      c.save();
+      c.globalAlpha = hot ? 0.55 + pulse * 0.45 : 0.28 * (1 - eta / 0.9) + 0.12;
+      c.fillStyle = hot ? '#5ee0a0' : 'rgba(226,238,255,0.9)';
+      // Chevrons above the bar
+      const cy = groundY - visual * 0.98;
+      for (let i = 0; i < 2; i += 1) {
+        const yy = cy - i * visual * 0.12;
+        c.beginPath();
+        c.moveTo(hx - 9, yy);
+        c.lineTo(hx, yy - 9);
+        c.lineTo(hx + 9, yy);
+        c.lineWidth = 3;
+        c.strokeStyle = hot ? '#5ee0a0' : 'rgba(226,238,255,0.9)';
+        c.stroke();
+      }
+      c.restore();
+    }
+  }
 
   // Hurdles behind the athlete read under it; the one at the athlete's feet
   // draws in front, so a jump actually looks like a jump.
@@ -325,10 +400,10 @@ function draw(c, state, view) {
     if (x < runnerX + 6) drawHurdle(c, x, groundY, 0.84 * visual, hu.status);
   }
 
-  const lift = state.height;
+  const lift = state.height * 0.45;
   const phase = (state.x * 0.225) % 1;
 
-  shadow(c, runnerX, groundY, visual, lift);
+  shadow(c, runnerX, groundY, visual, lift * 1.6);
 
   // Motion trail: only when actually moving fast.
   if (!reduced && state.v > 8.4 && !state.airborne) {
@@ -349,7 +424,10 @@ function draw(c, state, view) {
   for (const hu of state.hurdles) {
     const x = (hu.d - camX) * ppm;
     if (x < -80 || x > w + 80) continue;
-    if (x >= runnerX + 6) drawHurdle(c, x, groundY, 0.84 * visual, hu.status);
+    // Draw in front only when the athlete is actually above the bar, otherwise
+    // a clearance looks like they ran behind it.
+    const over = state.airborne && Math.abs(x - runnerX) < visual * 0.55;
+    if (x >= runnerX + 6 || over) drawHurdle(c, x, groundY, 0.84 * visual, hu.status);
   }
 }
 

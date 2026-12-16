@@ -569,7 +569,7 @@ const ctx = canvas.getContext('2d');
 let cssWidth = 960;
 let cssHeight = 420;
 
-const METRES_VISIBLE = 18;
+const METRES_VISIBLE = 16;
 const ATHLETE_HEIGHT_M = 1.78;
 
 function resizeCanvas() {
@@ -592,7 +592,7 @@ function buildView(raceState, desc) {
   const ppm = scroll ? w / METRES_VISIBLE : w / 46;
   const camX = scroll ? Math.max(0, (raceState.x ?? 0) - runnerX / ppm) : 0;
   // Big enough to read as a character: roughly a third of the frame height.
-  const visual = Math.min(ppm * 2.2, (h * 0.5) / ATHLETE_HEIGHT_M);
+  const visual = Math.min(ppm * 2.2, (h * 0.55) / ATHLETE_HEIGHT_M);
   return {
     w,
     h,
@@ -603,6 +603,7 @@ function buildView(raceState, desc) {
     visual,
     fx,
     time: fx.time,
+    cheer: raceState.cheer ?? 0,
     reduced: prefersReducedMotion(),
   };
 }
@@ -620,6 +621,16 @@ function drawFrame() {
   const shake = shakeOffset(fx);
   ctx.save();
   ctx.translate(shake.x, shake.y);
+
+  // A touch of zoom at speed: the world grows as the athlete accelerates, which
+  // is what makes fast feel faster than a static camera ever will.
+  const speed = desc.speedHint ? Math.max(0, Math.min(1, desc.speedHint(session.state))) : 0;
+  if (speed > 0.02 && !view.reduced) {
+    const z = 1 + 0.045 * speed;
+    ctx.translate(w / 2, h * 0.62);
+    ctx.scale(z, z);
+    ctx.translate(-w / 2, -h * 0.62);
+  }
 
   if (desc.background !== 'custom') {
     stadium(ctx, view, { surface: desc.surface ?? 'track' });

@@ -208,6 +208,8 @@ export function athlete(c, x, y, S, pose = {}) {
   drawShoe(c, legFront, m(0.13), '#0f1424', '#ffb703');
 
   // --- head -------------------------------------------------------------
+  // Neck first, so the head sits on top of it.
+  segment(c, headX - m(0.01), headY + m(0.06), shX, shY + m(0.02), m(0.085), SKIN_SHADE);
   c.fillStyle = SKIN;
   c.beginPath();
   c.arc(headX, headY, m(BODY.headR), 0, Math.PI * 2);
@@ -215,8 +217,6 @@ export function athlete(c, x, y, S, pose = {}) {
   c.strokeStyle = OUTLINE;
   c.lineWidth = 2.4;
   c.stroke();
-  // Neck
-  segment(c, headX - m(0.01), headY + m(0.08), shX, shY + m(0.02), m(0.075), SKIN_SHADE);
   // Cap
   c.fillStyle = colour;
   c.beginPath();
@@ -284,7 +284,7 @@ function armFor(mode, phase, side) {
   if (mode === 'up') return { hand: { x: 0.08 + s * 0.05, y: -0.26 }, bend };
   if (mode === 'balance') return { hand: { x: 0.3 + s * 0.08, y: 0.12 + s * 0.05 }, bend };
   if (mode === 'throw') return { hand: { x: 0.12, y: -0.36 }, bend };
-  return { hand: { x: 0.05 + s * 0.25, y: 0.24 - s * 0.14 }, bend };
+  return { hand: { x: 0.06 + s * 0.3, y: 0.22 - s * 0.2 }, bend };
 }
 
 function drawArm(c, sx, sy, arm, m, wUp, wFore, colour, shade) {

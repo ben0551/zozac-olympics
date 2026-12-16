@@ -121,6 +121,28 @@ export function pop(fx, x, y, text, { colour = '#5ee0a0', size = 16, life = 0.9,
   fx.texts.push({ x, y, text, colour, size, life: 0, max: life, rise });
 }
 
+/** Celebration confetti: slow, fluttering, multi-coloured. */
+export function confetti(fx, x, y, { n = 26, spread = 260 } = {}) {
+  const colours = ['255,183,3', '94,224,160', '110,198,255', '255,107,107', '244,246,252'];
+  for (let i = 0; i < n; i += 1) {
+    push(fx, {
+      kind: 'shard',
+      x: x + rand(-18, 18),
+      y: y + rand(-10, 10),
+      vx: rand(-spread, spread),
+      vy: rand(-spread * 0.9, -spread * 0.15),
+      g: 260,
+      drag: 1.6,
+      life: 0,
+      max: rand(0.9, 1.8),
+      size: rand(2, 5),
+      rot: rand(0, 6.28),
+      vr: rand(-7, 7),
+      colour: colours[i % colours.length],
+    });
+  }
+}
+
 export function addShake(fx, amount) {
   if (fx.reduced) return;
   fx.shake = Math.min(1.4, fx.shake + amount);

@@ -156,7 +156,7 @@ function crowdLayer(w, h, standTop, standH) {
     c.fillStyle = g;
     c.fillRect(0, 0, cw, ch);
 
-    const rows = 7;
+    const rows = 6;
     const dotR = Math.max(1.5, h * 0.0062);
     for (let r = 0; r < rows; r += 1) {
       const y = ch * (0.24 + (r / rows) * 0.72);
@@ -167,7 +167,7 @@ function crowdLayer(w, h, standTop, standH) {
         const k = Math.sin(x * 12.9898 + r * 78.233) * 43758.5453;
         const t = Math.abs(k - Math.floor(k));
         const warm = t > 0.82;
-        c.globalAlpha = (warm ? 0.5 : 0.32) * depth;
+        c.globalAlpha = (warm ? 0.38 : 0.2) * depth;
         c.fillStyle = warm ? '#ffc861' : '#93a8cc';
         c.beginPath();
         c.arc(x, y + (t - 0.5) * dotR * 1.6, dotR * depth * 0.82, 0, Math.PI * 2);
@@ -262,6 +262,14 @@ function drawTrack(c, w, h, groundY, camX, ppm, surface) {
   c.lineTo(w, groundY + 0.5);
   c.stroke();
 
+  // Foreground shadow: the near edge of the frame falls away, which stops the
+  // bottom third reading as an empty slab.
+  const fg = c.createLinearGradient(0, h - bandH * 0.55, 0, h);
+  fg.addColorStop(0, 'rgba(4,8,20,0)');
+  fg.addColorStop(1, 'rgba(4,8,20,0.55)');
+  c.fillStyle = fg;
+  c.fillRect(0, h - bandH * 0.55, w, bandH * 0.55);
+
   // Perspective lane lines: evenly spaced in world metres, compressed by depth.
   const lanes = 3;
   for (let i = 1; i <= lanes; i += 1) {
@@ -300,8 +308,8 @@ export function stadium(c, view, { groundRatio = 0.72, surface = 'track' } = {})
   drawSky(c, w, h, groundY);
   drawSkyline(c, w, h, groundY, camX, ppm);
 
-  const standTop = groundY * 0.3;
-  const standH = groundY * 0.5;
+  const standTop = groundY * 0.54;
+  const standH = groundY * 0.3;
   const crowd = crowdLayer(w, h, standTop, standH);
   if (crowd) {
     const scroll = -(((camX * ppm) % (w * 2)) * 0.16);
@@ -309,6 +317,27 @@ export function stadium(c, view, { groundRatio = 0.72, surface = 'track' } = {})
     c.globalAlpha = 0.95;
     c.drawImage(crowd, scroll, standTop, w * 2, standH);
     c.restore();
+
+    // A cheering crowd brightens. Cheap stand-in for thousands of animated fans.
+    const cheer = Math.max(0, Math.min(1, view.cheer ?? 0));
+    if (cheer > 0.01) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.1 + cheer * 0.22;
+      c.drawImage(crowd, scroll, standTop, w * 2, standH);
+      c.restore();
+      // A scatter of flashes from the stands, seeded on time so they twinkle.
+      const t0 = view.time ?? 0;
+      for (let i = 0; i < 22; i += 1) {
+        const k = Math.abs(Math.sin(i * 45.3 + t0 * 2.1) % 1);
+        if (k > cheer) continue;
+        const fx2 = ((Math.sin(i * 12.9) * 43758.5) % 1 + 1) % 1;
+        c.globalAlpha = 0.5 * cheer * k;
+        c.fillStyle = '#fff6d8';
+        c.fillRect(w * fx2, standTop + standH * (0.2 + k * 0.7), 2.5, 2.5);
+      }
+      c.globalAlpha = 1;
+    }
     // Fade the top of the stand into the sky rather than cutting it off.
     const fade = c.createLinearGradient(0, standTop, 0, standTop + standH * 0.4);
     fade.addColorStop(0, 'rgba(6, 11, 26, 0.95)');
@@ -410,7 +439,7 @@ export { drawAthlete as athlete };
 /** Soft ground shadow that fades as the athlete rises. */
 export function shadow(c, x, y, scale, lift = 0) {
   c.save();
-  c.globalAlpha = Math.max(0.06, 0.5 - lift * 1.1);
+  c.globalAlpha = Math.max(0.05, 0.34 - lift * 1.1);
   const g = c.createRadialGradient(x, y + 2, 0, x, y + 2, 0.46 * scale);
   g.addColorStop(0, 'rgba(0,0,0,0.7)');
   g.addColorStop(0.5, 'rgba(0,0,0,0.28)');

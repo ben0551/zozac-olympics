@@ -19,7 +19,7 @@ const LIP = 26; // metres down the in-run, where the table ends
 const IN_RUN_SPEED = 24; // m/s down the in-run
 const FLIGHT_TIME = 1.55;
 const TAKEOFF_WINDOW = 0.16; // ± seconds around the lip
-const ROUND_NAMES = ['Training', 'Qualifier', 'First round', 'Second round', 'The final'];
+const ROUND_NAMES = ['Qualifier', 'First round', 'The final'];
 
 function create({ round, difficulty }) {
   return {
