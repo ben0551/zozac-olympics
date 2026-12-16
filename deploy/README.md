@@ -26,7 +26,7 @@ Run `sudo nginx -t` and inspect the resulting vhost before reloading. This chang
 
 ## Browser deployment
 
-The browser calls `https://www.zozac.com.au/olympics-api/` (localhost uses the local proxy path), so production requires the nginx location above. Add the exact GitHub Pages origin `https://ben0551.github.io` to CORS as shown in the service unit. Local `npm start` alone intentionally shows an offline state unless the API and `server/dev_server.py` are running. A submission is attempted only when a local best improves and a nickname exists. Local results remain available offline, and failures are surfaced rather than shown as shared scores.
+The browser calls `https://www.zozac.com.au/olympics-api/` (localhost uses the local proxy path), so production requires the nginx location above. Add the exact GitHub Pages origin `https://ben0551.github.io` to CORS as shown in the service unit. Local `npm start` alone intentionally shows an offline state unless the API and `server/dev_server.py` are running. After completing an event, the device submits its best score when a nickname exists; completing it again retries a failed upload. Local results remain available offline, and failures are surfaced rather than shown as shared scores.
 
 ## Persistence and operations
 
