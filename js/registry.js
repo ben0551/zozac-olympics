@@ -9,7 +9,7 @@ import dash from './events/dash.js?v=0.5.1';
 import javelin from './events/javelin.js?v=0.4.0';
 import skijump from './events/skijump.js?v=0.4.0';
 import slalom from './events/slalom.js?v=0.5.0';
-import halfpipe from './events/halfpipe.js?v=0.5.0';
+import halfpipe from './events/halfpipe.js?v=0.5.2';
 import footbag from './events/footbag.js?v=0.5.0';
 import surfing from './events/surfing.js?v=0.5.0';
 
