@@ -1457,6 +1457,7 @@ html.reduce-motion *::after {
   .result { margin-top: 10px; }
 }
 @media (max-width: 720px) and (orientation: portrait) {
+  .screen--race[data-framing='track-arcade'] .stage,
   .screen--race:is([data-event='summer-halfpipe'], [data-event='summer-footbag'], [data-event='summer-surfing']) .stage,
   .screen--race[data-event='winter-slalom'] .stage {
     flex: 0 1 auto;

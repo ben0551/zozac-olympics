@@ -14,14 +14,14 @@ import {
   NO_MEDAL,
   mulberry32,
 } from '../core.js';
-import { stadium, groundLines, metreMarks, finishLine, figure, shadow, pill, PALETTE } from '../draw.js?v=0.4.0';
+import { coastTrack, coastRunner, trackCue } from './track-art.js?v=0.5.1';
 
 const DISTANCE = 100;
 const V_MAX = 11.4;
 const ACCEL = 3.2;
 const V_START = 4.6;
 const BEAT = 0.54; // seconds per stride
-const WINDOW = 0.11; // ± seconds that count as on-beat
+const WINDOW = 0.11; // seconds before the beat boundary
 
 const TIME_REFERENCE = 17;
 const POINTS = { perSecond: 110, reaction: 320, rhythm: 620 };
@@ -55,6 +55,10 @@ function create({ round, difficulty, seed = 1 }) {
   };
 }
 
+function inBeatWindow(state) {
+  return state.t <= state.nextBeat + 1e-9 && Math.abs(state.t - state.nextBeat) <= WINDOW;
+}
+
 function step(state, dt) {
   if (state.done) return;
   const pressed = consumePress(state);
@@ -86,10 +90,9 @@ function step(state, dt) {
     state.presses += 1;
     // A press only pays if it lands on the beat; a flurry of taps breaks the
     // rhythm instead of gaming it.
-    const toNext = Math.abs(state.t - state.nextBeat);
     // Only the upcoming beat is eligible. A late press after its boundary
     // must not be retroactively credited when the tick resolves that beat.
-    if (state.t <= state.nextBeat + 1e-9 && toNext <= WINDOW) state.pressThisBeat = true;
+    if (inBeatWindow(state)) state.pressThisBeat = true;
     else state.rhythm = Math.max(0, state.rhythm * 0.93);
   }
 
@@ -156,61 +159,18 @@ function score(state) {
 }
 
 function draw(c, state, view) {
-  const { w, h, runnerX, camX, ppm, visual, reduced } = view;
-  const groundY = view.groundY;
-
-  groundLines(c, view, groundY, { every: 2, muted: 0.06 });
-  metreMarks(c, view, groundY, { every: 10, total: DISTANCE + 10 });
-  finishLine(c, view, groundY, DISTANCE);
-
-  // Start line
-  const startX = (0 - camX) * ppm;
-  if (startX > -10 && startX < w) {
-    c.fillStyle = 'rgba(255,255,255,0.55)';
-    c.fillRect(startX - 2, groundY, 4, h - groundY);
-  }
-
-  const bob = state.phase === 'set' ? Math.sin(state.t * 6) * 0.02 : 0;
-  const y = groundY + bob * visual;
-  shadow(c, runnerX, groundY, visual, 0);
-
-  const phase = (state.x * 2.6) % (Math.PI * 2);
-  const swing = state.phase === 'run' ? Math.sin(phase) : 0.18;
-  figure(c, runnerX, y, visual, {
-    lean: state.phase === 'run' ? 0.55 : 0.35,
-    legFront: swing,
-    legBack: -swing,
-    armFront: -swing,
-    armBack: swing,
-    colour: PALETTE.accent,
-  });
-
-  // Beat ring: pulse on every stride boundary so the rhythm is readable.
-  if (state.phase === 'run') {
-    const since = state.t - (state.nextBeat - BEAT);
-    const p = clamp(since / BEAT, 0, 1);
-    c.strokeStyle = state.pressThisBeat ? 'rgba(94,224,160,0.9)' : 'rgba(255,255,255,0.45)';
-    c.lineWidth = 3;
-    c.beginPath();
-    c.arc(w - 54, h * 0.2, 20, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2);
-    c.stroke();
-    c.fillStyle = 'rgba(255,255,255,0.55)';
-    c.font = '700 10px ui-sans-serif, system-ui, sans-serif';
-    c.textAlign = 'center';
-    c.fillText('BEAT', w - 54, h * 0.2 + 34);
-  }
-
-  if (state.phase === 'set') {
-    const toGun = Math.max(0, state.gunAt - state.t);
-    pill(c, toGun > 0 ? 'SET…' : 'GO!', w / 2, h * 0.26, {
-      fill: toGun > 0 ? 'rgba(20,26,45,0.85)' : PALETTE.good,
-      ink: toGun > 0 ? PALETTE.ink : '#14100a',
-      size: Math.min(34, w * 0.06),
-    });
-    if (!reduced && state.startFlash > 0) {
-      c.fillStyle = `rgba(94,224,160,${state.startFlash * 0.18})`;
-      c.fillRect(0, 0, w, h);
-    }
+  coastTrack(c, view, DISTANCE, '100 M DASH');
+  const set = state.phase === 'set';
+  const runner = coastRunner(c, view, state, set ? 'ready' : state.x < 2.6 ? 'launch' : 'run');
+  if (state.done) return;
+  if (set) {
+    const go = state.t >= state.gunAt;
+    trackCue(c, view, runner.x, go ? 'GO!' : state.falseStart ? 'FALSE START' : 'GET SET', go ? 'hot' : state.falseStart ? 'miss' : 'dark');
+  } else {
+    const hot = inBeatWindow(state);
+    const landed = state.pressThisBeat && hot;
+    const progress = clamp(1 - (state.nextBeat - state.t) / BEAT, 0, 1);
+    trackCue(c, view, runner.x, landed ? 'ON BEAT' : hot ? 'TAP' : 'RHYTHM', landed ? 'hit' : hot ? 'hot' : 'dark', progress, hot);
   }
 }
 
@@ -245,5 +205,6 @@ export default {
   hud,
   scoreEvent: summariseRounds,
   medalFor: (s) => medalFor(s, medalBands) ?? NO_MEDAL,
-  needsStadium: true,
+  background: 'custom',
+  trackArcade: true,
 };

@@ -2,7 +2,7 @@
 //
 // Run automatically, jump the ten hurdles, keep the rhythm. One button.
 
-import { finishLine, shadow, athlete } from '../draw.js?v=0.4.0';
+import { coastTrack, coastRunner, hurdleRail, hurdleArrow, trackCue } from './track-art.js?v=0.5.1';
 import { dust, spark, shards, ring, pop, addShake, flash, confetti } from '../fx.js';
 import {
   advance,
@@ -248,184 +248,30 @@ function score(state) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Drawing
-// ---------------------------------------------------------------------------
-
-const CHALK = '#e9f1ff';
-
-/**
- * A hurdle, drawn with a front and a back rail so it has thickness.
- * `H` is the height in px; everything else is proportional.
- */
-function drawHurdle(c, x, groundY, H, status) {
-  const w = Math.max(3, H * 0.055);
-  const gapTop = groundY - H;
-
-  const rail =
-    status === 'clean'
-      ? '#5ee0a0'
-      : status === 'stumble'
-        ? '#ff6b6b'
-        : status === 'scraped'
-          ? '#ffb703'
-          : CHALK;
-  const post = status === 'pending' ? 'rgba(226,238,255,0.82)' : rail;
-
-  // Contact shadow
-  c.save();
-  c.globalAlpha = 0.3;
-  c.fillStyle = '#000';
-  c.beginPath();
-  c.ellipse(x + w * 1.5, groundY + 2, w * 5, w * 1.1, 0, 0, Math.PI * 2);
-  c.fill();
-  c.restore();
-
-  // Back structure, offset to imply depth
-  c.fillStyle = 'rgba(10,16,34,0.85)';
-  c.fillRect(x - w / 2 + w * 1.2, gapTop + w * 0.6, w, H - w * 0.6);
-  c.fillRect(x + w * 3.4, gapTop + w * 0.6, w, H - w * 0.6);
-  c.fillRect(x - w / 2 + w * 1.2, gapTop + w * 0.6, w * 4.4, w * 1.5);
-
-  // Front posts and the crossboard
-  c.fillStyle = post;
-  c.fillRect(x - w / 2, gapTop, w, H);
-  c.fillRect(x + w * 3.5, gapTop, w, H);
-  c.fillRect(x - w / 2, gapTop, w * 4.4, w * 2.6);
-  c.fillStyle = 'rgba(12,18,36,0.85)';
-  c.fillRect(x - w / 2, gapTop + w * 2.6, w * 4.4, w * 0.5);
-  c.fillStyle = 'rgba(255,255,255,0.9)';
-  for (let i = 0; i < 4; i += 1) {
-    if (i % 2 === 0) c.fillRect(x + w * (i * 1.1), gapTop + w * 0.55, w * 1.1, w * 0.9);
-  }
-
-  // Base plates: dark weights, not bright slabs.
-  c.fillStyle = 'rgba(18,26,48,0.95)';
-  c.fillRect(x - w * 1.3, groundY - w * 0.8, w * 3, w * 0.8);
-  c.fillRect(x + w * 2.5, groundY - w * 0.8, w * 3, w * 0.8);
-  c.fillStyle = 'rgba(226,238,255,0.25)';
-  c.fillRect(x - w * 1.3, groundY - w * 0.8, w * 3, Math.max(1, w * 0.18));
-  c.fillRect(x + w * 2.5, groundY - w * 0.8, w * 3, Math.max(1, w * 0.18));
-
-  // Highlight along the top edge of the bar
-  c.fillStyle = 'rgba(255,255,255,0.45)';
-  c.fillRect(x - w / 2, gapTop, w * 4.4, Math.max(1, w * 0.35));
-
-  if (status === 'clean' || status === 'stumble' || status === 'scraped') {
-    c.save();
-    c.globalAlpha = 0.35;
-    c.shadowColor = rail;
-    c.shadowBlur = H * 0.28;
-    c.fillStyle = rail;
-    c.fillRect(x - w / 2, gapTop, w * 4.4, w * 1.7);
-    c.restore();
-  }
-}
-
 function draw(c, state, view) {
-  const { w, h, groundY, runnerX, camX, ppm, visual, fx, reduced } = view;
-  state.vw = { runnerX, groundY, visual, w };
-  view.cheer = state.cheer ?? 0;
-
-  finishLine(c, view, groundY, DISTANCE);
-
-  // The tape itself, and the banner above it.
-  const tapeX = (DISTANCE - camX) * ppm;
-  if (tapeX > -40 && tapeX < w + 40) {
-    const topY = groundY - visual * 2.15;
-    c.save();
-    c.strokeStyle = 'rgba(226,238,255,0.9)';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.moveTo(tapeX - 40, topY);
-    c.lineTo(tapeX - 40, groundY);
-    c.moveTo(tapeX + 40, topY);
-    c.lineTo(tapeX + 40, groundY);
-    c.stroke();
-
-    // Banner
-    c.fillStyle = 'rgba(10,16,34,0.92)';
-    c.beginPath();
-    c.roundRect(tapeX - 62, topY - visual * 0.42, 124, visual * 0.34, 6);
-    c.fill();
-    c.strokeStyle = 'rgba(255,183,3,0.85)';
-    c.lineWidth = 2;
-    c.stroke();
-    c.fillStyle = '#ffd166';
-    c.font = `800 ${Math.round(visual * 0.16)}px ui-sans-serif, system-ui, sans-serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText('FINISH', tapeX, topY - visual * 0.25);
-
-    // The tape, still intact until the athlete reaches it.
-    if (!state.finishedAt) {
-      c.strokeStyle = '#ffb703';
-      c.lineWidth = 3;
-      c.beginPath();
-      c.moveTo(tapeX - 40, groundY - visual * 0.62);
-      c.lineTo(tapeX + 40, groundY - visual * 0.62);
-      c.stroke();
-    }
-    c.restore();
-  }
-
-  // Approach cue: make the timing window visible instead of guessed.
+  coastTrack(c, view, DISTANCE, '110 M HURDLES');
   const next = state.hurdles.find((hu) => hu.status === 'pending');
-  if (next && !state.done) {
-    const eta = (next.d - state.x) / Math.max(0.1, state.v);
-    const hx = (next.d - camX) * ppm;
-    if (eta < 0.9 && hx > runnerX - 10) {
-      const hot = eta < JUMP_DURATION * 0.5;
-      const pulse = 0.5 + 0.5 * Math.sin(state.t * 14);
-      c.save();
-      c.globalAlpha = hot ? 0.55 + pulse * 0.45 : 0.28 * (1 - eta / 0.9) + 0.12;
-      c.fillStyle = hot ? '#5ee0a0' : 'rgba(226,238,255,0.9)';
-      // Chevrons above the bar
-      const cy = groundY - visual * 0.98;
-      for (let i = 0; i < 2; i += 1) {
-        const yy = cy - i * visual * 0.12;
-        c.beginPath();
-        c.moveTo(hx - 9, yy);
-        c.lineTo(hx, yy - 9);
-        c.lineTo(hx + 9, yy);
-        c.lineWidth = 3;
-        c.strokeStyle = hot ? '#5ee0a0' : 'rgba(226,238,255,0.9)';
-        c.stroke();
-      }
-      c.restore();
-    }
-  }
-
-  // Hurdles behind the athlete read under it; the one at the athlete's feet
-  // draws in front, so a jump actually looks like a jump.
+  const eta = next ? (next.d - state.x) / Math.max(0.1, state.v) : Infinity;
+  // Pressing starts an airborne step immediately; speed stays constant until landing.
+  const hot = !state.airborne && jumpHeight(eta) >= CLEAR_HEIGHT;
+  const { camX, ppm, w } = view;
+  const pose = state.flinch > .27 || state.stumbleTimer > .52 ? 'stumble'
+    : state.airborne ? (state.airT >= JUMP_DURATION * .71 ? 'land' : 'jump') : 'run';
   for (const hu of state.hurdles) {
     const x = (hu.d - camX) * ppm;
-    if (x < -80 || x > w + 80) continue;
-    if (x < runnerX + 6) drawHurdle(c, x, groundY, 0.84 * visual, hu.status);
+    if (x > -36 && x < w + 36 && hu.d <= state.x) hurdleRail(c, view, hu, false);
   }
-
-  const lift = state.height * 0.45;
-  const phase = (state.x * 0.225) % 1;
-
-  shadow(c, runnerX, groundY, visual, lift * 1.6);
-
-  athlete(c, runnerX, groundY, visual, {
-    phase: state.airborne ? null : phase,
-    lift,
-    lean: state.stumbleTimer > 0 ? 0.55 : 0.42,
-    air: state.airborne ? 'hurdle' : null,
-    arms: state.airborne ? 'run' : 'run',
-    colour: state.flinch > 0.4 ? '#ff8a5b' : '#ffb703',
-  });
-
+  const runner = coastRunner(c, view, state, pose);
   for (const hu of state.hurdles) {
     const x = (hu.d - camX) * ppm;
-    if (x < -80 || x > w + 80) continue;
-    // Draw in front only when the athlete is actually above the bar, otherwise
-    // a clearance looks like they ran behind it.
-    const over = state.airborne && Math.abs(x - runnerX) < visual * 0.55;
-    if (x >= runnerX + 6 || over) drawHurdle(c, x, groundY, 0.84 * visual, hu.status);
+    if (x > -36 && x < w + 36 && hu.d > state.x) hurdleRail(c, view, hu, hu === next && hot);
   }
+  if (state.done) return;
+  if (next && eta < .95) hurdleArrow(c, view, (next.d - camX) * ppm, hot);
+  if (state.flinch > .27) trackCue(c, view, runner.x, state.stumbleTimer > 0 ? 'STUMBLE' : 'CLIPPED', 'miss');
+  else if (hot) trackCue(c, view, runner.x, 'JUMP', 'hot');
+  else if (state.airborne && state.cheer > .55) trackCue(c, view, runner.x, 'CLEAR', 'hit');
+  else if (next && eta < .95 && !state.airborne) trackCue(c, view, runner.x, 'GET READY', 'dark');
 }
 
 function hud(state) {
@@ -454,6 +300,9 @@ export default {
   step,
   score,
   draw,
+  background: 'custom',
+  trackArcade: true,
+  flightFxAnchor: true,
   hud,
   scoreEvent: summariseRounds,
   medalFor: (score) => medalFor(score, bands(1900, 1350, 780)) ?? NO_MEDAL,

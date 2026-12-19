@@ -4,8 +4,8 @@
 // listed with `playable: false` so the roster shows the shape of the games
 // without pretending to work.
 
-import hurdles from './events/hurdles.js?v=0.4.0';
-import dash from './events/dash.js?v=0.4.0';
+import hurdles from './events/hurdles.js?v=0.5.1';
+import dash from './events/dash.js?v=0.5.1';
 import javelin from './events/javelin.js?v=0.4.0';
 import skijump from './events/skijump.js?v=0.4.0';
 import slalom from './events/slalom.js?v=0.5.0';

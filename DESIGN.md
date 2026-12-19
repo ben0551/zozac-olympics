@@ -64,6 +64,7 @@ Author original silhouettes with large readable equipment: skis, skate deck, foo
 - Half-Pipe: timber bowl, lip target and skater animated to the same timing as the interactive window.
 - Hacky Sack: boardwalk, shoe-level timing cue and distinguishable kicks/drops.
 - Surfing: ocean break, lower/higher carving and a target on the wave face where a timed air can score.
+- Coast Track: stepped coastal hills, moving packed grandstands and a rust track. A grid-snapped runner has separate block-start, launch, stride, hurdle-clearance, landing and stumble poses. World-fixed hurdle bars use the actual course markers; timing cues sit below the athlete and stay visible with reduced motion.
 
 ## Do's and Don'ts
 

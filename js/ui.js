@@ -12,7 +12,7 @@ import {
   EVENT_IDS,
   ROSTER_COUNT,
   PLAYABLE_COUNT,
-} from './registry.js?v=0.5.0';
+} from './registry.js?v=0.5.1';
 import * as store from './storage.js';
 import { leaderboard, submitBest } from './scoreboard.js';
 import { stadium, finishFrame, speedLines } from './draw.js?v=0.4.0';
@@ -322,6 +322,8 @@ function startEvent(eventId) {
 }
 
 function startRound(roundIndex) {
+  // A new countdown must never inherit the animation loop from an old round.
+  cancelAnimationFrame(rafId);
   const desc = session.desc;
   session.roundIndex = roundIndex;
   steerPointers.clear();
@@ -339,6 +341,7 @@ function startRound(roundIndex) {
 
   $('#race-round').textContent = desc.roundName(roundIndex);
   $('[data-screen="race"]').dataset.event = desc.id;
+  $('[data-screen="race"]').dataset.framing = desc.trackArcade ? 'track-arcade' : '';
   canvas.setAttribute('aria-label', `${desc.name} playfield`);
   $('#race-count').textContent = `${roundIndex + 1} / ${desc.rounds}`;
   $('#race-time').textContent = '—';
@@ -630,12 +633,13 @@ function buildView(raceState, desc) {
   const portrait = h > w * 1.15;
   // A phone held upright has height to spare and no width, so the ground sits
   // lower and the view is a little tighter; otherwise the sky eats the athlete.
-  const groundY = h * (portrait ? 0.78 : 0.72);
-  const runnerX = w * (portrait ? 0.34 : 0.3);
+  const groundY = h * (desc.trackArcade ? (portrait ? .67 : .69) : (portrait ? .78 : .72));
+  const runnerX = w * (desc.trackArcade ? .29 : (portrait ? .34 : .3));
   const scroll = desc.scroll !== false;
   const metres = portrait ? 13 : METRES_VISIBLE;
   const ppm = scroll ? w / metres : w / 46;
-  const camX = scroll ? Math.max(0, (raceState.x ?? 0) - runnerX / ppm) : 0;
+  const leading = (raceState.x ?? 0) - runnerX / ppm;
+  const camX = scroll ? (desc.trackArcade ? leading : Math.max(0, leading)) : 0;
   // Big enough to read as a character: roughly a third of the frame height.
   const visual = Math.min(ppm * 2.2, (h * 0.55) / ATHLETE_HEIGHT_M);
   return {
@@ -663,14 +667,15 @@ function drawFrame() {
   const desc = session.desc;
   const view = buildView(session.state, desc);
 
-  const shake = shakeOffset(fx);
+  if (desc.flightFxAnchor) session.state.vw = view;
+  const shake = desc.trackArcade ? { x: 0, y: 0 } : shakeOffset(fx);
   ctx.save();
   ctx.translate(shake.x, shake.y);
 
   // A touch of zoom at speed: the world grows as the athlete accelerates, which
   // is what makes fast feel faster than a static camera ever will.
   const speed = desc.speedHint ? Math.max(0, Math.min(1, desc.speedHint(session.state))) : 0;
-  if (speed > 0.02 && !view.reduced) {
+  if (speed > 0.02 && !view.reduced && !desc.trackArcade) {
     const z = 1 + 0.045 * speed;
     ctx.translate(w / 2, h * 0.62);
     ctx.scale(z, z);
@@ -681,7 +686,7 @@ function drawFrame() {
     stadium(ctx, view, { surface: desc.surface ?? 'track' });
   }
 
-  speedLines(ctx, view, desc.speedHint ? desc.speedHint(session.state) : 0);
+  if (!desc.trackArcade) speedLines(ctx, view, speed);
   drawGhosts(fx, ctx);
   desc.draw(ctx, session.state, view);
   drawParticles(fx, ctx);
