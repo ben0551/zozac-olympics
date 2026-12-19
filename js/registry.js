@@ -8,14 +8,20 @@ import hurdles from './events/hurdles.js?v=0.4.0';
 import dash from './events/dash.js?v=0.4.0';
 import javelin from './events/javelin.js?v=0.4.0';
 import skijump from './events/skijump.js?v=0.4.0';
-import slalom from './events/slalom.js?v=0.4.0';
+import slalom from './events/slalom.js?v=0.5.0';
+import halfpipe from './events/halfpipe.js?v=0.5.0';
+import footbag from './events/footbag.js?v=0.5.0';
+import surfing from './events/surfing.js?v=0.5.0';
 
-const PLAYABLE = [hurdles, dash, javelin, skijump, slalom];
+const CALIFORNIA = [halfpipe, footbag, { ...surfing, steerLabels: ['LOWER', 'HIGHER'] }];
+const LOCAL_ONLY = new Set(CALIFORNIA.map((e) => e.id));
+const PLAYABLE = [hurdles, dash, javelin, skijump, slalom, ...CALIFORNIA];
 const BY_ID = new Map(PLAYABLE.map((e) => [e.id, e]));
 
 // Everything the roster promises, built or not. Order is the display order.
 const ROSTER = {
   summer: [
+    ...CALIFORNIA.map((e) => e.id),
     'hurdles-110m',
     'summer-100m',
     'summer-longjump',
@@ -60,7 +66,7 @@ const SOON = {
 };
 
 const SEASON_META = {
-  summer: { name: 'Summer Games', tagline: 'Track. Field. Sun.' },
+  summer: { name: 'Summer Games', tagline: 'Track. Field. Coast.' },
   winter: { name: 'Winter Games', tagline: 'Snow. Ice. Speed. Cold.' },
 };
 
@@ -80,6 +86,7 @@ function describe(eventId, seasonId) {
       icon: built.icon,
       blurb: built.blurb,
       playable: true,
+      localOnly: LOCAL_ONLY.has(built.id),
       rounds: built.rounds,
       seasonId,
       seasonName: SEASON_META[seasonId].name,

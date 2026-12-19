@@ -1,0 +1,22 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "$description": "Crunchy pixel athletes and clear timing cues in a touch-first sports arcade.",
+  "color": {
+    "$type": "color",
+    "primary": {"$value": {"colorSpace": "srgb", "components": [0.082, 0.173, 0.267], "hex": "#152c44"}},
+    "snow": {"$value": {"colorSpace": "srgb", "components": [0.894, 0.957, 0.98], "hex": "#e4f4fa"}},
+    "sun": {"$value": {"colorSpace": "srgb", "components": [1, 0.953, 0.651], "hex": "#fff3a6"}},
+    "ocean": {"$value": {"colorSpace": "srgb", "components": [0.071, 0.231, 0.337], "hex": "#123b56"}},
+    "white": {"$value": {"colorSpace": "srgb", "components": [1, 0.976, 0.922], "hex": "#fff9eb"}}
+  },
+  "rounded": {
+    "$type": "dimension",
+    "none": {"$value": {"value": 0, "unit": "px"}}
+  },
+  "typography": {
+    "cue": {
+      "$type": "typography",
+      "$value": {"fontFamily": "system-ui", "fontSize": {"value": 12, "unit": "px"}, "fontWeight": 900, "letterSpacing": {"value": 0, "unit": "px"}, "lineHeight": 1.2}
+    }
+  }
+}

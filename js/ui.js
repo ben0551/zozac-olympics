@@ -12,7 +12,7 @@ import {
   EVENT_IDS,
   ROSTER_COUNT,
   PLAYABLE_COUNT,
-} from './registry.js?v=0.4.0';
+} from './registry.js?v=0.5.0';
 import * as store from './storage.js';
 import { leaderboard, submitBest } from './scoreboard.js';
 import { stadium, finishFrame, speedLines } from './draw.js?v=0.4.0';
@@ -243,11 +243,18 @@ function seasonScore(seasonId) {
 }
 
 let boardRequestId = 0;
+const localPreview = root.hasAttribute('data-arcade-preview') || location.protocol === 'file:'
+  || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 async function renderBoard(season) {
   const requestId = ++boardRequestId;
   const list = $('#board-list');
   const status = $('#board-status');
   list.replaceChildren();
+  if (localPreview) {
+    status.textContent = 'Local preview — scores stay on this device';
+    $('#board-note').textContent = 'The global scoreboard is not connected to this preview.';
+    return;
+  }
   try {
     const response = await leaderboard(season.id);
     if (requestId !== boardRequestId) return;
@@ -317,6 +324,8 @@ function startEvent(eventId) {
 function startRound(roundIndex) {
   const desc = session.desc;
   session.roundIndex = roundIndex;
+  steerPointers.clear();
+  keysDown.clear();
   resetFx(fx);
   fx.reduced = prefersReducedMotion();
   session.state = desc.create({
@@ -329,6 +338,8 @@ function startRound(roundIndex) {
   if (!session.state.actions) session.state.actions = createActions();
 
   $('#race-round').textContent = desc.roundName(roundIndex);
+  $('[data-screen="race"]').dataset.event = desc.id;
+  canvas.setAttribute('aria-label', `${desc.name} playfield`);
   $('#race-count').textContent = `${roundIndex + 1} / ${desc.rounds}`;
   $('#race-time').textContent = '—';
   $('#race-combo').textContent = '—';
@@ -358,22 +369,26 @@ function buildPips(pips) {
   }
 }
 
+const hasSteer = (desc) => desc?.input === 'steer' || desc?.input === 'steer-action';
+
 function renderControls(desc) {
   const box = $('#controls');
-  box.innerHTML = '';
+  box.replaceChildren();
   box.dataset.input = desc.input;
 
-  if (desc.input === 'steer') {
-    for (const dir of [-1, 1]) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn--steer';
-      btn.textContent = dir < 0 ? '◀' : '▶';
-      btn.setAttribute('aria-label', dir < 0 ? 'Steer left' : 'Steer right');
-      bindSteerButton(btn, dir);
-      box.append(btn);
-    }
-  } else {
+  const addSteer = (dir) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn--steer';
+    const label = desc.steerLabels?.[dir < 0 ? 0 : 1];
+    btn.textContent = label ?? (dir < 0 ? '◀' : '▶');
+    btn.setAttribute('aria-label', label ?? (dir < 0 ? 'Steer left' : 'Steer right'));
+    bindSteerButton(btn, dir);
+    box.append(btn);
+  };
+
+  if (hasSteer(desc)) addSteer(-1);
+  if (desc.input !== 'steer') {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btn--jump';
@@ -383,6 +398,7 @@ function renderControls(desc) {
     bindPressButton(btn);
     box.append(btn);
   }
+  if (hasSteer(desc)) addSteer(1);
   $('#jump-hint').textContent = desc.controlHint;
 }
 
@@ -536,7 +552,9 @@ function showEventResult() {
       ? `New personal best, up from ${fmtScore(previous.score)}. Saved on this device.`
       : 'First result for this event, saved on this device.'
     : `Not your best — your ${fmtScore(previous.score)} stands.`;
-  if (state.nickname && (improved ? result.score : previous?.score) > 0) {
+  if (localPreview || ev.localOnly) {
+    $('#event-note').textContent += ' This result is not sent to the global board.';
+  } else if (state.nickname && (improved ? result.score : previous?.score) > 0) {
     const currentSession = session;
     const bestScore = improved ? result.score : previous.score;
     submitBest({ nickname: state.nickname, eventId: result.eventId, seasonId: result.seasonId, score: bestScore })
@@ -706,9 +724,12 @@ function bindPressButton(btn) {
 function updateSteer(actions) {
   let latest = null;
   for (const value of steerPointers.values()) if (!latest || value.order > latest.order) latest = value;
-  actions.steer = latest?.dir ?? 0;
+  const left = keysDown.has('ArrowLeft') || keysDown.has('KeyA');
+  const right = keysDown.has('ArrowRight') || keysDown.has('KeyD');
+  actions.steer = latest?.dir ?? (left === right ? 0 : left ? -1 : 1);
 }
 const steerPointers = new Map();
+const keysDown = new Set();
 let steerOrder = 0;
 
 function bindSteerButton(btn, dir) {
@@ -739,7 +760,7 @@ function initInput() {
     e.preventDefault();
     const s = activeState();
     if (!s) return;
-    if (session.desc.input === 'steer') {
+    if (hasSteer(session.desc)) {
       const rect = canvas.getBoundingClientRect();
       steerPointers.set(e.pointerId, { dir: (e.clientX - rect.left) / rect.width < 0.5 ? -1 : 1, order: ++steerOrder });
       updateSteer(s.actions);
@@ -755,7 +776,7 @@ function initInput() {
 
   const canvasMove = (e) => {
     const s = session?.state;
-    if (!s || session.desc.input !== 'steer' || !e.buttons || !steerPointers.has(e.pointerId)) return;
+    if (!s || !hasSteer(session.desc) || !e.buttons || !steerPointers.has(e.pointerId)) return;
     const rect = canvas.getBoundingClientRect();
     steerPointers.set(e.pointerId, { dir: (e.clientX - rect.left) / rect.width < 0.5 ? -1 : 1, order: ++steerOrder });
     updateSteer(s.actions);
@@ -764,7 +785,7 @@ function initInput() {
   const canvasUp = (e) => {
     const s = session?.state;
     if (!s) return;
-    if (session.desc.input === 'steer') {
+    if (hasSteer(session.desc)) {
       steerPointers.delete(e.pointerId);
       updateSteer(s.actions);
     } else noteRelease(s.actions, s.t);
@@ -774,9 +795,8 @@ function initInput() {
   canvas.addEventListener('pointermove', canvasMove);
   canvas.addEventListener('pointerup', canvasUp);
   canvas.addEventListener('pointercancel', canvasUp);
+  canvas.addEventListener('lostpointercapture', canvasUp);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  const keysDown = new Set();
 
   window.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
@@ -796,7 +816,7 @@ function initInput() {
     if (!$('[data-screen="race"]').classList.contains('is-active')) return;
 
     const s = activeState();
-    const steer = session?.desc.input === 'steer';
+    const steer = hasSteer(session?.desc);
 
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -806,15 +826,13 @@ function initInput() {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       if (!steer) return;
       e.preventDefault();
-      keysDown.add(e.code);
-      if (s) s.actions.steer = -1;
+      if (s) { keysDown.add(e.code); updateSteer(s.actions); }
       return;
     }
     if (e.code === 'ArrowRight' || e.code === 'KeyD') {
       if (!steer) return;
       e.preventDefault();
-      keysDown.add(e.code);
-      if (s) s.actions.steer = 1;
+      if (s) { keysDown.add(e.code); updateSteer(s.actions); }
       return;
     }
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'Enter') {
@@ -833,14 +851,13 @@ function initInput() {
     if (!['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(e.code)) return;
     keysDown.delete(e.code);
     const s = session?.state;
-    if (!s || session.desc.input !== 'steer') return;
-    const left = keysDown.has('ArrowLeft') || keysDown.has('KeyA');
-    const right = keysDown.has('ArrowRight') || keysDown.has('KeyD');
-    s.actions.steer = left === right ? 0 : left ? -1 : 1;
+    if (s && hasSteer(session.desc)) updateSteer(s.actions);
   });
 
   // Losing focus mid-hold must not leave the button stuck down.
   window.addEventListener('blur', () => {
+    keysDown.clear();
+    steerPointers.clear();
     const s = session?.state;
     if (!s) return;
     noteRelease(s.actions, s.t);
@@ -849,6 +866,8 @@ function initInput() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && session && !paused && !session.state?.done) {
+      keysDown.clear();
+      steerPointers.clear();
       togglePause(true);
       const s = session.state;
       noteRelease(s.actions, s.t);

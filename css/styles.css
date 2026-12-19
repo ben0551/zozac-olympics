@@ -850,6 +850,15 @@ kbd {
   grid-template-columns: 1fr 1fr;
 }
 
+.controls[data-input='steer-action'] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+}
+
+.controls[data-input='steer-action'] .btn {
+  font-size: clamp(0.88rem, 3vw, 1.125rem);
+  padding-inline: 4px;
+}
+
 .btn--steer {
   min-height: 76px;
   font-size: 1.5rem;
@@ -918,7 +927,7 @@ kbd {
   transition: background 120ms ease, transform 120ms ease;
 }
 
-.hurdle-pip[data-state='clean'] {
+.hurdle-pip:is([data-state='clean'], [data-state='banked'], [data-state='landed']) {
   background: var(--good);
 }
 
@@ -926,7 +935,7 @@ kbd {
   background: var(--sun);
 }
 
-.hurdle-pip[data-state='stumble'] {
+.hurdle-pip:is([data-state='stumble'], [data-state='missed'], [data-state='wiped']) {
   background: var(--danger);
 }
 
@@ -1446,6 +1455,19 @@ html.reduce-motion *::after {
   .brief__grid { gap: 10px; }
   .brief__card { padding: 14px; }
   .result { margin-top: 10px; }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .screen--race:is([data-event='summer-halfpipe'], [data-event='summer-footbag'], [data-event='summer-surfing']) .stage,
+  .screen--race[data-event='winter-slalom'] .stage {
+    flex: 0 1 auto;
+    aspect-ratio: auto;
+    height: 58dvh;
+    max-height: 520px;
+  }
+  .screen--race[data-event='winter-slalom'] .stage {
+    height: 65dvh;
+    max-height: 560px;
+  }
 }
 @media (max-width: 380px) {
   .event-card__blurb { font-size: .72rem; }

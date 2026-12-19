@@ -102,11 +102,12 @@ test('scoring helpers never return negative points', () => {
 // ---------------------------------------------------------------------------
 
 test('every playable event satisfies the descriptor contract', () => {
-  for (const d of ALL) {
+  const playable = SEASONS.flatMap((s) => s.events).filter((e) => e.playable);
+  for (const { descriptor: d } of playable) {
     assert.equal(typeof d.id, 'string');
     assert.equal(typeof d.name, 'string');
     assert.ok(['summer', 'winter'].includes(d.seasonId));
-    assert.ok(['press', 'hold', 'steer'].includes(d.input));
+    assert.ok(['press', 'tap', 'hold', 'steer', 'steer-action'].includes(d.input));
     assert.ok(d.rounds > 0);
     assert.equal(typeof d.roundName(0), 'string');
     assert.ok(Array.isArray(d.medals) && d.medals.length >= 2);
@@ -119,7 +120,7 @@ test('every playable event satisfies the descriptor contract', () => {
     }
     assert.equal(d.medals[d.medals.length - 1].min, 0);
   }
-  assert.equal(PLAYABLE_COUNT, ALL.length);
+  assert.equal(PLAYABLE_COUNT, playable.length);
 });
 
 test('the roster lists every playable event under a real season', () => {
@@ -130,9 +131,9 @@ test('the roster lists every playable event under a real season', () => {
     assert.equal(listed.seasonId, d.seasonId);
     assert.equal(descriptor(d.id).name, d.name);
   }
-  assert.equal(EVENT_IDS.size, 20);
+  assert.equal(EVENT_IDS.size, 23);
   assert.equal(SEASONS.length, 2);
-  for (const s of SEASONS) assert.equal(s.events.length, 10);
+  assert.deepEqual(SEASONS.map((s) => s.events.length), [13, 10]);
 });
 
 test('all playable event descriptors and roster entries agree on round counts', () => {

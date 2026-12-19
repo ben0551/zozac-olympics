@@ -1,13 +1,16 @@
 # ZOZAC Olympics
 
-A touch-first browser arcade Olympics for Zoe and Zac. Two seasons, ten events
-each, **five of them playable today**:
+A touch-first browser sports arcade across two seasons. This local California
+Arcade preview has **eight playable events**, including three new Summer events:
 
 | Event | Season | You do | Rounds |
 |---|---|---|---|
 | 110 m Hurdles | Summer | Jump ten hurdles in rhythm | 3 |
 | 100 m Dash | Summer | React to the gun, hold the stride beat | 3 |
 | Javelin | Summer | Hold to wind up, release at full power | 3 |
+| Half-Pipe Skateboarding | Summer | Time tricks at the lips and land them | 3 |
+| Hacky Sack | Summer | Time kicks and build a streak | 3 |
+| Surfing | Summer | Carve the face and land airs off the crest | 3 |
 | Downhill Slalom | Winter | Carve through every gate | 3 |
 | Ski Jump | Winter | Take off at the lip, hold your skis flat | 3 |
 
@@ -15,7 +18,8 @@ The other fifteen are listed, disabled and labelled **Soon**.
 
 Static client, with a small Python standard-library scoreboard API. Gameplay works offline; only the global board and sharing results use the network.
 
-**Play it:** <https://ben0551.github.io/zozac-olympics/>
+**Published edition:** <https://ben0551.github.io/zozac-olympics/>. The California
+Arcade preview is available by running this checkout locally, not at that link.
 
 The version displayed at the bottom of the page identifies the released HTML.
 For each user-visible release, bump `package.json`, the visible label, and the
@@ -29,13 +33,13 @@ Any static file server works — the JavaScript is served as ES modules, so
 opening `index.html` from `file://` will not load.
 
 ```bash
-npm start                 # static files only; scoreboard reports offline
-# For browser integration testing, use two terminals:
+npm start                 # static preview; all results stay on this device
+# For direct scoreboard API development, use two terminals:
 SCOREBOARD_DB=./scores.sqlite3 PORT=8787 python3 server/app.py
 python3 server/dev_server.py # opens http://localhost:8000 and proxies /olympics-api/
 ```
 
-The local SQLite test file is untracked and should not be committed. The dev proxy deliberately mirrors production's nginx path mapping.
+The local SQLite test file is untracked and should not be committed. The dev proxy deliberately mirrors production's nginx path mapping. The three new events are local-only and do not change the shared scoreboard.
 
 ## Test
 
@@ -46,11 +50,9 @@ npm run balance # headless calibration across five modelled players
 ```
 
 `npm test` covers the shared physics and scoring, asserts the descriptor
-contract for every event, and drives each of the five events round by round with
-a scripted player — including that a skilled player medals and that mistiming
-scores worse than timing it right.
+contract for every playable event, and exercises successful and missed actions.
 
-`npm run balance` machines five skill levels, plays every round of every event,
+`npm run balance` machines five skill levels, plays every round of the original five events,
 and prints the distribution each medal band was set from. Pass an id fragment to
 calibrate one event: `node tools/balance.mjs 100m`.
 
@@ -84,9 +86,9 @@ in Node and calibratable by machine.
 | Input | Action |
 |---|---|
 | `Space` / `↑` / `Enter` | The action — jump, go, hold, take off |
-| Tap / click the track | Same as space; hold for the hold events |
-| `←` `→` or `A` `D` | Steer, on slalom |
-| Tap the left or right of the piste, or the ◀ ▶ buttons | Steer, on slalom |
+| Tap / click the track | Action in single-button events; steer in Slalom and Surfing |
+| `←` `→` or `A` `D` | Steer in Slalom or carve lower/higher in Surfing |
+| Touch pads below the playfield | Steer or act; in Surfing use the centre button for airs |
 | `Esc` | Pause |
 
 ## Scoring
@@ -103,8 +105,8 @@ sink it.
 | Slalom | `(42 − time − penalties)·55` | 1550 / 1450 / 1300 |
 | Ski jump | `(distance − 40)·38` | 4000 / 3900 / 3700 |
 
-Bands are per event, because the scoring scales differ. All five were set from
-the harness, not from feel.
+Bands are per event, because the scoring scales differ. The original five were
+set from the harness; the California events use provisional preview bands.
 
 ### Calibration (`node tools/balance.mjs`, 12 seeds per skill level, event score median)
 
